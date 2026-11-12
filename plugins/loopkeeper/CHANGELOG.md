@@ -2,6 +2,20 @@
 
 All notable changes to the loopkeeper core plugin are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased]
+
+### Fixed
+
+- No card showed when Claude's answer asked the user to run `/lk approve` or `/lk waive`. The card for whatever `/lk approve` would answer (the current stage's gate, the file budget, the gate ahead or a verifier) now shows above the prompt. It clears on a stage move, a new task or any answer.
+- At Validate plan in approval mode `auto`, a consistent verdict recorded before any validator subagent completed showed no plan card. It shows the plan card now.
+- A file budget waiting for the user (over the 40 files a validator may approve, or after the plan moved on without it) has its own card, shown with the stage band on or off. It replaces the band's lone **Approve budget · n files** button. **Reject** keeps the base limit. The card waits while a gates request card is showing.
+- `/lk approve` at a verifier stage (for example Validate) with nothing else waiting now waives the verifier, as the verifier card's **Approve without a verifier** does. The card's command line says `/lk approve · /lk reject`. `/lk waive` still works.
+- After the user answers a ship request card (**Allow once**, **Open shipping for this session** or **Deny**), the Ship gate card no longer comes back for the rest of the task. Later held ship commands ask through their own request card. If Claude asks for `/lk approve` again, the Ship gate card shows.
+
+### Changed
+
+- The budget card's **Approve** approves the budget it names. The old band button answered a live gates request first; `/lk approve` still does.
+
 ## [0.2.0] - 2026-11-12
 
 ### Added

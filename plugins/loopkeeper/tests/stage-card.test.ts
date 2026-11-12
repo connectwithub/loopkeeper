@@ -6,7 +6,7 @@
 import { expect, test } from 'claude-code/testing'
 import type { Engine } from 'claude-code/testing'
 
-import { GATE_COMMANDS, GSD_STAGES, VERIFIER_COMMANDS, gateCard } from '../hooks/lib/stageModel'
+import { BUDGET_CARD, GATE_COMMANDS, GSD_STAGES, VERIFIER_COMMANDS, asksApproval, gateCard, rejectAnswer } from '../hooks/lib/stageModel'
 import type { GateCardState, Stage } from '../hooks/lib/stageModel'
 import { BAND, CWD, PROJECT_CONFIG, bash, lk, pressBand, start, texts, world } from './world'
 import type { World } from './world'
@@ -95,8 +95,71 @@ test('gateCard: the Ship gate shows while it holds shipping, not with the ship g
   expect(gateCard({ ...ship, shipOk: true })).toBeNull()
   expect(gateCard({ ...ship, shipAsked: true })).toBeNull()
   expect(gateCard({ ...ship, approved: ['validate-plan', 'ship'] })).toBeNull()
-  // a planned budget waits first: its own button asks, as /lk approve answers the budget first
-  expect(gateCard({ ...ship, budget: 0 })).toBeNull()
+  // a planned budget waits first: its own card asks, as /lk approve answers the budget first
+  expect(gateCard({ ...ship, budget: 0 })).toMatchObject({ kind: 'budget', stage: BUDGET_CARD })
+  expect(gateCard({ ...ship, budget: 0, requestLive: true })).toBeNull()
+  // the user answered a ship request: later held commands ask through their own request card, unless Claude asked
+  expect(gateCard({ ...ship, shipAnswered: true })).toBeNull()
+  expect(gateCard({ ...ship, shipAnswered: true, asked: true })).toMatchObject({ kind: 'gate', stage: 'ship' })
+  expect(gateCard({ ...ship, asked: true })).toMatchObject({ kind: 'gate', stage: 'ship' })
+})
+
+test('gateCard: a consistent verdict with no validator subagent, or Claude asking, shows the Validate plan card', () => {
+  const verdict = { ok: true, by: 'x', at: 1 }
+  expect(gateCard(at({ verdict }))).toMatchObject({ kind: 'gate', why: 'no validator subagent has checked the plan', approve: 'Approve plan · 13 files' })
+  // a refused move keeps its prefix and wording
+  const held = { stage: 'validate-plan', target: 'execute', reason: 'gate' as const }
+  expect(gateCard(at({ verdict, held }))?.why).toBe('Claude tried to move on to Execute; no validator has found the plan consistent')
+  // a validator completed: the stage is verified, nothing is stale
+  expect(gateCard(at({ verdict, verified: ['validate-plan'] }))).toBeNull()
+  expect(gateCard(at({ verdict: { ok: false, by: 'x', at: 1 } }))).toBeNull()
+  // Claude asked for the approval with nothing else recorded
+  expect(gateCard(at({ asked: true }))).toMatchObject({ kind: 'gate', why: 'Claude asked for your approval' })
+  expect(gateCard(at({ asked: false }))).toBeNull()
+  expect(gateCard(at({ asked: true, rejected: 'validate-plan' }))).toBeNull()
+})
+
+test('gateCard: a waiting file budget has its own card, over the validator’s most or after the plan moved on', () => {
+  const waits = at({ current: 'execute', approved: ['validate-plan'], planFiles: 45 })
+  expect(gateCard(waits)).toEqual({
+    kind: 'budget',
+    stage: '#budget',
+    title: 'loopkeeper · file budget',
+    head: 'File budget · 45 files planned',
+    why: 'over 40, the most a validator may approve; until you approve it the limit stays 10 files a turn',
+    approve: 'Approve budget · 45 files',
+    reject: 'Reject',
+    commands: GATE_COMMANDS,
+  })
+  expect(gateCard({ ...waits, planFiles: 13 })?.why).toBe(
+    'the plan moved on without its file budget; until you approve it the limit stays 10 files a turn',
+  )
+  expect(gateCard({ ...waits, limits: { base: 12, slack: 10, autoMax: 30 } })?.why).toBe(
+    'over 30, the most a validator may approve; until you approve it the limit stays 12 files a turn',
+  )
+  expect(gateCard({ ...waits, rejected: '#budget' })).toBeNull()
+  expect(gateCard({ ...waits, requestLive: true })).toBeNull()
+  expect(gateCard({ ...waits, budget: 55 })).toBeNull()
+  const card = gateCard(waits)!
+  expect(rejectAnswer(card, GSD_STAGES, '', undefined, 45)).toEqual({
+    text: 'Kept the file budget waiting; the limit stays 10 files a turn.',
+    carry:
+      'The user did not approve the file budget of 45 files. Keep within 10 files a turn and work in steps, or ask the user.',
+  })
+})
+
+test('asksApproval: Claude asking for /lk approve or /lk waive, not a bare mention', () => {
+  for (const t of [
+    "please type `/lk approve` to open loopkeeper's plan gate",
+    'Once you run `/lk approve`, tell me to carry on',
+    "loopkeeper wants your approval of it (`/lk approve`)",
+    'The gate is held until you type **`/lk approve`**',
+    'Run /lk waive to skip the verifier',
+  ]) {
+    expect(asksApproval(t)).toBe(true)
+  }
+  expect(asksApproval('`/lk approve` opens the next gate.')).toBe(false)
+  expect(asksApproval('Done. Nothing to approve here.')).toBe(false)
 })
 
 test('gateCard: any other gate stage always waits for the user; a refused move says so', () => {
@@ -134,7 +197,12 @@ test('gateCard: a verifier that held a move out of the current stage; none once 
   })
   expect(gateCard({ ...v, held, verified: ['validate'] })).toBeNull()
   expect(gateCard({ ...v, held, rejected: 'validate' })).toBeNull()
-  expect(VERIFIER_COMMANDS).toBe('or type /lk waive · /lk reject')
+  expect(VERIFIER_COMMANDS).toBe('or type /lk approve · /lk reject')
+  // Claude asked for the approval with no refused move: the same verifier card, only when a next stage exists
+  expect(gateCard({ ...v, asked: true })).toMatchObject({ kind: 'verifier', stage: 'validate', head: 'Validate → QA', approve: 'Approve without a verifier' })
+  expect(gateCard({ ...v, asked: false })).toBeNull()
+  expect(gateCard({ ...v, asked: true, verified: ['validate'] })).toBeNull()
+  expect(gateCard({ ...v, asked: true, rejected: 'validate' })).toBeNull()
 })
 
 test('gateCard: a move that jumped past the next stage’s gate shows the gate ahead, as /lk approve would open it', () => {
@@ -151,6 +219,12 @@ test('gateCard: a move that jumped past the next stage’s gate shows the gate a
   })
   expect(gateCard({ ...plan, held: null })).toBeNull()
   expect(gateCard({ ...plan, rejected: 'validate-plan' })).toBeNull()
+  // Claude asked for the approval from the stage before the gate
+  expect(gateCard({ ...plan, held: null, asked: true })).toMatchObject({
+    kind: 'ahead',
+    stage: 'validate-plan',
+    why: 'Claude asked for your approval; approving opens its gate and moves there',
+  })
 })
 
 // ---- The hooks: the card on the desktop band ---------------------------------------------------------------------
@@ -347,7 +421,7 @@ test('the Ship gate: the card at Ship; Approve opens shipping with the merge cre
   expect(((await $.tool.check(bash('git commit -m x') as never)) as { decision: string }).decision).toBe('allow')
 })
 
-test('the Ship gate: a ship request’s own card asks while it waits; then the stage card is back and Reject holds shipping', SLOW, async ($, on) => {
+test('the Ship gate: a ship request’s own card asks; once answered no Ship gate card follows, until Claude asks', SLOW, async ($, on) => {
   const w = cardWorld(on)
   await atQa($)
   await setStage($, { stage: 'ship' })
@@ -359,14 +433,153 @@ test('the Ship gate: a ship request’s own card asks while it waits; then the s
   expect(c.texts).toContain('loopkeeper · ship gate')
   const id = ((w.state.get('gateRequests') ?? []) as Array<{ id: string }>)[0]?.id
   await pressBand($, 'gate-request-' + id + '-deny')
+  expect(w.state.get('stageShipAnswered')).toBe(true)
+  // one prompt for one decision: the Ship gate card does not come back
+  c = await card($)
+  expect([c.approve, c.reject]).toEqual([null, null])
+  expect(c.texts).not.toContain('loopkeeper · Ship gate')
+  // Claude asks for the approval in its own words: the card shows, and Reject holds shipping
+  await $.turn.start({ text: 'carry on', turnId: 't2' })
+  await $.turn.complete({
+    turnId: 't2',
+    answer: 'Shipping is held: please run `/lk approve` when you want me to commit.',
+    durationMs: 10,
+    isAborted: false,
+    usage: undefined,
+    reason: 'answer',
+  })
+  expect(w.state.get('stageAsked')).toBe('ship')
   c = await card($)
   expect(c.approve).toBe('Approve Ship gate')
-  await turnOver($, 't2')
+  await turnOver($, 't3')
   await pressBand($, 'stage-reject')
   expect(w.state.get('stageApproved')).not.toContain('ship')
+  expect(w.state.get('stageAsked')).toBe('')
   expect((await sent(w)).at(-1)).toBe('The user rejected the Ship gate. Do not commit, push or open a PR; ask the user what to change first.')
   expect((await card($)).approve).toBeNull()
   expect(((await $.tool.check(bash('git commit -m y') as never)) as { decision: string }).decision).toBe('deny')
+})
+
+test('the Ship gate: allowing a ship request once grants one commit, shows no Ship gate card, and the next push asks again', SLOW, async ($, on) => {
+  const w = cardWorld(on)
+  await atQa($)
+  await setStage($, { stage: 'ship' })
+  await $.turn.start({ text: 'commit it', turnId: 't1' })
+  expect(((await $.tool.check(bash('git commit -m x') as never)) as { decision: string }).decision).toBe('deny')
+  await $.turn.complete({ turnId: 't1', answer: 'held', durationMs: 10, isAborted: false, usage: undefined, reason: 'answer' })
+  let c = await card($)
+  expect(c.approve).toBeNull()
+  expect(c.texts).toContain('loopkeeper · ship gate')
+  const id = ((w.state.get('gateRequests') ?? []) as Array<{ id: string }>)[0]?.id
+  await pressBand($, 'gate-request-' + id + '-allow')
+  expect(w.state.get('stageShipAnswered')).toBe(true)
+  c = await card($)
+  expect([c.approve, c.reject]).toEqual([null, null])
+  expect(c.texts).not.toContain('loopkeeper · Ship gate')
+  // the once-grant lets the next commit through
+  expect(((await $.tool.check(bash('git commit -m x') as never)) as { decision: string }).decision).toBe('allow')
+  // the grant is spent: a push is held and raises a new ship request, still with no Ship gate card
+  await $.turn.start({ text: 'push it', turnId: 't2' })
+  expect(((await $.tool.check(bash('git push') as never)) as { decision: string }).decision).toBe('deny')
+  await $.turn.complete({ turnId: 't2', answer: 'held', durationMs: 10, isAborted: false, usage: undefined, reason: 'answer' })
+  c = await card($)
+  expect(c.texts).toContain('loopkeeper · ship gate')
+  expect([c.approve, c.reject]).toEqual([null, null])
+  expect(c.texts).not.toContain('loopkeeper · Ship gate')
+})
+
+/** A main turn ends with this answer. */
+async function answer($: any, id: string, text: string): Promise<void> {
+  await $.turn.start({ text: 'carry on', turnId: id })
+  await $.turn.complete({ turnId: id, answer: text, durationMs: 10, isAborted: false, usage: undefined, reason: 'answer' })
+}
+
+test('Validate plan (auto): a consistent verdict with no validator subagent shows the card; Approve opens the gate', SLOW, async ($, on) => {
+  const w = cardWorld(on)
+  await start($)
+  await setStage($, { stage: 'plan', size: 'large', files: 13 })
+  expect(await lk($, 'validate-plan')).toContain('to Validate plan')
+  expect((await card($)).approve).toBeNull()
+  await setStage($, { stage: 'validate-plan', verdict: 'consistent' })
+  const c = await card($)
+  expect(c.approve).toBe('Approve plan · 13 files')
+  expect(c.texts).toContain('no validator subagent has checked the plan')
+  await pressBand($, 'stage-approve')
+  expect(w.state.get('stageApproved')).toEqual(['validate-plan'])
+  expect((await card($)).approve).toBeNull()
+})
+
+test('Validate plan (auto): Claude asking for /lk approve shows the card, and an answer clears the ask', SLOW, async ($, on) => {
+  const w = cardWorld(on)
+  await start($)
+  await setStage($, { stage: 'plan', size: 'large', files: 13 })
+  await lk($, 'validate-plan')
+  await answer($, 't1', '`/lk approve` opens the next gate.')
+  expect(w.state.get('stageAsked')).toBe('')
+  expect((await card($)).approve).toBeNull()
+  await answer($, 't2', 'Please type `/lk approve` to open loopkeeper’s plan gate.')
+  expect(w.state.get('stageAsked')).toBe('validate-plan')
+  const c = await card($)
+  expect(c.approve).toBe('Approve plan · 13 files')
+  expect(c.texts).toContain('Claude asked for your approval')
+  // a later answer that does not repeat the ask leaves the flag
+  await answer($, 't3', 'Still waiting.')
+  expect(w.state.get('stageAsked')).toBe('validate-plan')
+  expect(await lk($, 'approve')).toStartWith('Approved the Validate plan gate')
+  expect(w.state.get('stageAsked')).toBe('')
+  expect((await card($)).approve).toBeNull()
+})
+
+test('Validate (verifier): Claude asking for /lk approve shows the verifier card, a move clears it; /lk approve waives', SLOW, async ($, on) => {
+  const w = cardWorld(on)
+  await atValidate($)
+  expect((await card($)).approve).toBeNull()
+  await answer($, 't1', 'Once you run `/lk approve`, tell me to carry on.')
+  expect(w.state.get('stageAsked')).toBe('validate')
+  const c = await card($)
+  expect(c.approve).toBe('Approve without a verifier')
+  expect(c.texts).toContain(VERIFIER_COMMANDS)
+  // a verifier subagent and a move clear the ask
+  await $.tool.call(verifier as never)
+  expect((await setStage($, { stage: 'qa' })).result).toContain('Moved from Validate to QA.')
+  expect(w.state.get('stageAsked')).toBe('')
+  expect((await card($)).approve).toBeNull()
+})
+
+test('/lk approve at Validate with no verifier waives it, instead of "has no gate to approve"', SLOW, async ($, on) => {
+  const w = cardWorld(on)
+  await atValidate($)
+  expect(await lk($, 'approve')).toBe('Marked the Validate verifier as satisfied by the user.')
+  expect(w.state.get('stageVerified')).toContain('validate')
+  expect((await setStage($, { stage: 'qa' })).result).toContain('Moved from Validate to QA.')
+})
+
+test('a file budget over 40: the card shows with the band off; Approve approves the budget; Reject keeps it waiting', SLOW, async ($, on) => {
+  const w = cardWorld(on)
+  await start($)
+  await setStage($, { stage: 'plan', size: 'large', files: 45 })
+  await $.tool.call(validator as never)
+  await setStage($, { stage: 'validate-plan', verdict: 'consistent' })
+  expect(w.state.get('stageBudget')).toBe(0)
+  expect(await lk($, 'band stage off')).toContain('The stage band is off.')
+  const c = await card($)
+  expect(c.approve).toBe('Approve budget · 45 files')
+  expect(c.texts).toContain('loopkeeper · file budget')
+  expect(c.texts).toContain('File budget · 45 files planned')
+  await pressBand($, 'stage-reject')
+  expect(w.state.get('stageBudget')).toBe(0)
+  expect(w.state.get('stageRejected')).toBe(BUDGET_CARD)
+  expect(history(w).at(-1)).toMatchObject({ stage: 'validate-plan', note: 'budget rejected by the user', event: 'rejected' })
+  expect(await sent(w)).toEqual([
+    'The user did not approve the file budget of 45 files. Keep within 10 files a turn and work in steps, or ask the user.',
+  ])
+  expect((await card($)).approve).toBeNull()
+  // a move brings the card back
+  await setStage($, { stage: 'execute' })
+  expect((await card($)).approve).toBe('Approve budget · 45 files')
+  await pressBand($, 'stage-approve')
+  expect(w.state.get('stageBudget')).toBe(55)
+  expect((await card($)).approve).toBeNull()
 })
 
 const CUSTOM = { stages: REVIEW }

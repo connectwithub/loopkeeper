@@ -227,6 +227,12 @@ declare module 'claude-code' {
       // stage: the stage whose gate card the user rejected, '' for none; the card hides until a move, a recorded
       // verdict, a new refused move or a new task
       stageRejected: string
+      // stage: the stage where Claude's latest answer asked the user for /lk approve or /lk waive, '' for none; the gate card
+      // reads it. Cleared by a move, any answer to the ask, a new task, /lk reset and a stage-list change.
+      stageAsked: string
+      // stage: the user answered a ship request in this task, so later held ship commands ask through their own request
+      // card and not the Ship gate's. Cleared by a new task and /lk reset; not persisted.
+      stageShipAnswered: boolean
       // stage: a validator that completed just before a requiresAgent stage: that stage's id, or ''
       stageCarry: string
       // stage: who that validator was (subagent_type: description)

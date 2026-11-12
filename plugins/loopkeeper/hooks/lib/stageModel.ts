@@ -1017,11 +1017,22 @@ export type GateCardState = NextState & {
   rejected: string
   // a gates request for shipping is live: its own card asks
   shipAsked: boolean
+  // Claude's latest answer asked the user for /lk approve or /lk waive at the current stage and nothing has answered it
+  asked?: boolean
+  // the plan verdict recorded for this task
+  verdict?: Verdict | null
+  // the user answered a ship request in this task: further ship commands ask through their own request card
+  shipAnswered?: boolean
+  // for the budget card's text (fallback DEFAULT_LIMITS)
+  limits?: Limits
+  // any gates request (ship, merge, protected, files) is live: its own card asks
+  requestLive?: boolean
 }
 
 // gate: the current stage's own gate; ahead: the next stage's gate, met by a move that jumped past it; verifier: the
-// current stage's requiresAgent, met by a move out of it
-export type GateCardKind = 'gate' | 'ahead' | 'verifier'
+// current stage's requiresAgent, met by a move out of it or by an ask for approval; budget: a planned file budget that
+// waits for the user
+export type GateCardKind = 'gate' | 'ahead' | 'verifier' | 'budget'
 
 export type GateCard = {
   kind: GateCardKind
@@ -1039,22 +1050,60 @@ export type GateCard = {
 
 export const GATE_REJECT_LABEL = 'Reject'
 export const GATE_COMMANDS = 'or type /lk approve · /lk reject'
-export const VERIFIER_COMMANDS = 'or type /lk waive · /lk reject'
+// /lk approve waives a verifier too, as /lk waive does
+export const VERIFIER_COMMANDS = 'or type /lk approve · /lk reject'
 
-// The card for the state now, or null.
-// 0. A planned budget waits: none (its own button asks, and /lk approve answers the budget first).
+// The `stage` a budget card carries and the `rejected` marker a rejected budget card leaves (stage ids never hold #)
+export const BUDGET_CARD = '#budget'
+
+// Whether Claude's answer asks the user to run /lk approve or /lk waive, as opposed to naming the command in passing
+// (/lk approve opens the next gate): some mention whose preceding 80 characters hold an ask word
+export function asksApproval(answer: string): boolean {
+  const re = /\/lk\s+(?:approve|waive)\b/gi
+  for (let m = re.exec(answer); m !== null; m = re.exec(answer)) {
+    const before = answer.slice(Math.max(0, m.index - 80), m.index)
+    if (/\b(?:run|type|press|enter|use|send|your|approv|waiting|need|please|once you)/i.test(before)) return true
+  }
+  return false
+}
+
+// The card for the state now, or null. A card shows whenever loopkeeper or Claude asks the user for /lk approve.
+// 0. A planned budget waits (over the validator's most, or the plan moved on without it): the budget card, unless the
+//    user rejected it or a gates request is live (its own card asks, and /lk approve answers it first).
 // 1. The current stage's gate is not approved: Validate plan while it waits for the user (approval ask, a prompt's
-//    hold) or after a move past it was refused (in auto mode it otherwise waits for the validator); Ship while it
-//    holds shipping and no ship request's card asks; any other gate always.
+//    hold), after a move past it was refused, when a consistent verdict was recorded with no validator subagent, or
+//    when Claude asked for the approval; Ship while it holds shipping and no ship request's card asks, nor has the
+//    user answered one in this task (unless Claude asked); any other gate always.
 // 2. The current stage needs a verifier and a move out of it was refused for that.
-// 3. A move jumped past the next stage's gate and was refused there, and /lk approve would open it (approveAhead).
+// 3. The next stage's gate, which /lk approve would open (approveAhead): a move jumped past it and was refused there,
+//    or Claude asked for the approval.
+// 4. The current stage needs a verifier, a next stage exists and Claude asked for the approval.
 // A card the user rejected stays hidden.
 export function gateCard(s: GateCardState): GateCard | null {
   const i = Math.max(0, indexOf(s.stages, s.current))
   const cur = s.stages[i]
   if (!cur) return null
   const button = bandButton(s)
-  if (button?.kind === 'budget') return null
+  if (button?.kind === 'budget') {
+    if (s.rejected === BUDGET_CARD || s.requestLive) return null
+    const limits = s.limits ?? DEFAULT_LIMITS
+    const n = s.planFiles ?? 0
+    const keeps = 'until you approve it the limit stays ' + limits.base + ' files a turn'
+    return {
+      kind: 'budget',
+      stage: BUDGET_CARD,
+      title: 'loopkeeper · file budget',
+      head: 'File budget · ' + n + ' files planned',
+      why:
+        n > limits.autoMax
+          ? 'over ' + limits.autoMax + ', the most a validator may approve; ' + keeps
+          : 'the plan moved on without its file budget; ' + keeps,
+      approve: button.label,
+      reject: GATE_REJECT_LABEL,
+      commands: GATE_COMMANDS,
+    }
+  }
+  const asked = s.asked === true
   const held = s.held
   const heldAt = (id: string, reason: Held['reason']): boolean => held !== null && held.stage === id && held.reason === reason
   const after = s.stages[i + 1]
@@ -1069,6 +1118,8 @@ export function gateCard(s: GateCardState): GateCard | null {
       // a hold comes from a prompt that asked to wait, or from a rejection of this gate
       if (button?.kind === 'plan') why = s.hold ? 'the plan waits for your own approval' : 'plan approval is ask: every plan waits for your yes'
       else if (tried) why = 'no validator has found the plan consistent'
+      else if (s.verdict?.ok === true && cur.requiresAgent && !s.verified.includes(cur.id)) why = 'no validator subagent has checked the plan'
+      else if (asked) why = 'Claude asked for your approval'
       else return null
       return {
         ...base,
@@ -1079,6 +1130,8 @@ export function gateCard(s: GateCardState): GateCard | null {
     }
     if (role === 'ship') {
       if (!s.shipGate || s.shipOk || s.shipAsked) return null
+      // the user answered a ship request: later held ship commands ask through their own request card
+      if (s.shipAnswered === true && !asked) return null
       return { ...base, head: 'Commit, push or open a PR', why: tried + 'the ' + cur.label + ' gate holds shipping until you approve it', approve: 'Approve ' + cur.label + ' gate' }
     }
     return {
@@ -1101,16 +1154,29 @@ export function gateCard(s: GateCardState): GateCard | null {
     }
   }
   const ahead = approveAhead(s)
-  if (ahead && heldAt(ahead.id, 'gate') && s.rejected !== ahead.id) {
+  const jumped = ahead !== undefined && heldAt(ahead.id, 'gate')
+  if (ahead && (jumped || asked) && s.rejected !== ahead.id) {
     return {
       kind: 'ahead',
       stage: ahead.id,
       title: 'loopkeeper · ' + ahead.label + ' gate',
       head: cur.label + ' → ' + (toward ?? ahead.label),
-      why: 'Claude tried to move past ' + ahead.label + '; approving opens its gate and moves there',
+      why: (jumped ? 'Claude tried to move past ' + ahead.label : 'Claude asked for your approval') + '; approving opens its gate and moves there',
       approve: 'Approve ' + ahead.label + ' gate',
       reject: GATE_REJECT_LABEL,
       commands: GATE_COMMANDS,
+    }
+  }
+  if (cur.requiresAgent && !s.verified.includes(cur.id) && after && asked && s.rejected !== cur.id) {
+    return {
+      kind: 'verifier',
+      stage: cur.id,
+      title: 'loopkeeper · ' + cur.label + ' verifier',
+      head: cur.label + ' → ' + after.label,
+      why: 'Claude asked you to approve moving on to ' + after.label + ' without a verifier subagent checking the work',
+      approve: 'Approve without a verifier',
+      reject: GATE_REJECT_LABEL,
+      commands: VERIFIER_COMMANDS,
     }
   }
   return null
@@ -1118,10 +1184,24 @@ export function gateCard(s: GateCardState): GateCard | null {
 
 // What a rejection answers and the carry-on prompt it sends: the gate stays closed (or the verifier stays required)
 // and nothing moves. `note` is the person's own words from /lk reject, one line.
-export function rejectAnswer(card: GateCard, stages: readonly Stage[], note = ''): { text: string; carry: string } {
+export function rejectAnswer(
+  card: GateCard,
+  stages: readonly Stage[],
+  note = '',
+  limits: Limits = DEFAULT_LIMITS,
+  planFiles: number | null = null,
+): { text: string; carry: string } {
   const stage = findStage(stages, card.stage)
   const label = stage?.label ?? card.stage
   const said = note ? ' Their note: ' + note : ''
+  if (card.kind === 'budget') {
+    return {
+      text: 'Kept the file budget waiting; the limit stays ' + limits.base + ' files a turn.',
+      carry:
+        'The user did not approve the file budget' + (planFiles !== null ? ' of ' + planFiles + ' files' : '') + '. Keep within ' +
+        limits.base + ' files a turn and work in steps, or ask the user.' + said,
+    }
+  }
   if (card.kind === 'verifier') {
     return {
       text: 'Kept the ' + label + ' verifier: a verifier subagent checks the work before the pipeline moves on.',

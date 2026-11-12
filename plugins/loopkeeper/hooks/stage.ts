@@ -34,6 +34,7 @@ import {
   approvalLine,
   approvalOf,
   approveAhead,
+  asksApproval,
   autoTarget,
   bandButton,
   budgetFor,
@@ -125,6 +126,10 @@ const stageHoldRejected = atom({ plugin: 'loopkeeper', key: 'stageHoldRejected' 
 // The last forward move the stage machine refused, and the stage whose gate card the user rejected (the gate card)
 const stageHeld = atom({ plugin: 'loopkeeper', key: 'stageHeld' } as const, null as Held | null)
 const stageRejected = atom({ plugin: 'loopkeeper', key: 'stageRejected' } as const, '')
+// The stage where Claude's latest answer asked the user for /lk approve or /lk waive ('' for none), and whether the user
+// answered a ship request in this task. Both are session-only, like stageHeld.
+const stageAsked = atom({ plugin: 'loopkeeper', key: 'stageAsked' } as const, '')
+const stageShipAnswered = atom({ plugin: 'loopkeeper', key: 'stageShipAnswered' } as const, false)
 // a validator that completed in the stage before a requiresAgent stage: that stage's id, and who it was
 const stageCarry = atom({ plugin: 'loopkeeper', key: 'stageCarry' } as const, '')
 const stageCarryBy = atom({ plugin: 'loopkeeper', key: 'stageCarryBy' } as const, '')
@@ -416,6 +421,7 @@ async function clearTask($: EngineInterface): Promise<void> {
   await update($, stageVerdict, () => null)
   await update($, stageWaived, () => [])
   await update($, stageFilesTouched, () => [])
+  await update($, stageShipAnswered, () => false)
   await clearBudget($)
 }
 
@@ -423,6 +429,7 @@ async function clearTask($: EngineInterface): Promise<void> {
 async function clearHeld($: EngineInterface): Promise<void> {
   await update($, stageHeld, () => null)
   await update($, stageRejected, () => '')
+  await update($, stageAsked, () => '')
 }
 
 async function clearBudget($: EngineInterface): Promise<void> {
@@ -636,6 +643,7 @@ async function approveBudget($: EngineInterface, who: 'validator' | 'user'): Pro
 // The band's "Approve budget" button and /lk approve once the plan gate is open but a large budget still waits
 async function approveWaitingBudget($: EngineInterface): Promise<MoveOutcome> {
   if (!budgetWaits(await budgetState($))) return { ok: false, text: 'No file budget is waiting for approval.' }
+  await update($, stageAsked, () => '')
   return { ok: true, text: 'Approved the file budget. ' + (await approveBudget($, 'user')), changed: true, budgetOnly: true }
 }
 
@@ -826,6 +834,9 @@ async function step($: EngineInterface, dir: 1 | -1): Promise<MoveOutcome> {
 async function answerRequest($: EngineInterface, id: string, choice: RequestChoice, via = 'the card'): Promise<MoveOutcome> {
   const r = (await read($, gateRequests)).find(x => x.id === id)
   if (!r || !requestChoices(r).some(c => c.choice === choice)) return { ok: false, text: 'That request is no longer waiting.' }
+  await update($, stageAsked, () => '')
+  // any answer to a ship request: later held ship commands ask through their own request card, not the Ship gate's
+  if (r.kind === 'ship') await update($, stageShipAnswered, () => true)
   let drop = (x: LkGateRequest): boolean => x.id === r.id
   if (choice !== 'deny') {
     if (r.kind === 'protected') {
@@ -912,6 +923,7 @@ async function approveStageGate($: EngineInterface): Promise<MoveOutcome> {
   const list = await read($, stageStages)
   const stage = list[indexOf(list, await read($, stageCurrent))]
   if (!stage) return { ok: false, text: 'No current stage.' }
+  await update($, stageAsked, () => '')
   const isPlanGate = roleOf(stage) === 'validate-plan'
   const isShip = roleOf(stage) === 'ship'
   if (isPlanGate && stage.gate === true) {
@@ -930,6 +942,11 @@ async function approveStageGate($: EngineInterface): Promise<MoveOutcome> {
       await update($, stageShipUsed, () => false)
       const head = stage.gate !== true ? stage.label + ' has no gate to approve' : 'The ' + stage.label + ' gate is already approved'
       return { ok: true, text: head + '; the next push or merge to the default branch is allowed.', credit: true, ...(had ? {} : { changed: true }) }
+    }
+    // a verifier stage has no gate, but Claude asks for /lk approve there too: the approval waives the verifier
+    if (stage.requiresAgent && !(await read($, stageVerified)).includes(stage.id) && neighbour(list, stage.id, 1)) {
+      const waived = await waive($)
+      return waived.ok ? { ...waived, changed: true } : waived
     }
     if (stage.gate !== true) return { ok: false, text: stage.label + ' has no gate to approve.' }
     return { ok: true, text: 'The ' + stage.label + ' gate is already approved.' }
@@ -1090,6 +1107,7 @@ async function waive($: EngineInterface): Promise<MoveOutcome> {
   const list = await read($, stageStages)
   const stage = list[indexOf(list, await read($, stageCurrent))]
   if (!stage?.requiresAgent) return { ok: false, text: (stage?.label ?? 'This stage') + ' needs no verifier.' }
+  await update($, stageAsked, () => '')
   await update($, stageVerified, v => (v.includes(stage.id) ? v : [...v, stage.id]))
   await persist($)
   return { ok: true, text: 'Marked the ' + stage.label + ' verifier as satisfied by the user.' }
@@ -1097,8 +1115,8 @@ async function waive($: EngineInterface): Promise<MoveOutcome> {
 
 // ---- The gate card: a held gate or verifier, answered above the prompt --------------------------------------------
 
-// The card for the state now (lib/stageModel.ts gateCard), or null. A live ship request hides the Ship gate's card:
-// the request's own card asks then.
+// The card for the state now (lib/stageModel.ts gateCard), or null. A live gates request hides the budget card and a
+// live ship request the Ship gate's: the request's own card asks then. `asked` is Claude's own ask for /lk approve.
 async function gateCardNow($: EngineInterface): Promise<GateCard | null> {
   const live = liveRequests(await read($, gateRequests), await read($, gateTurnSeq))
   return gateCard({
@@ -1106,6 +1124,11 @@ async function gateCardNow($: EngineInterface): Promise<GateCard | null> {
     held: await read($, stageHeld),
     rejected: await read($, stageRejected),
     shipAsked: live.some(r => r.kind === 'ship'),
+    asked: (await read($, stageAsked)) === (await read($, stageCurrent)),
+    verdict: await read($, stageVerdict),
+    shipAnswered: await read($, stageShipAnswered),
+    limits: await read($, stageLimits),
+    requestLive: live.length > 0,
   })
 }
 
@@ -1119,8 +1142,11 @@ async function rejectGate($: EngineInterface, note = '', card?: GateCard | null)
   const list = await read($, stageStages)
   if (!shown) return { ok: false, text: 'Nothing at ' + labelOf(list, await read($, stageCurrent)) + ' waits for your answer.' }
   const words = note.replace(/\s+/g, ' ').trim().slice(0, 200)
-  const answer = rejectAnswer(shown, list, words)
-  if (shown.kind !== 'verifier' && roleOf(findStage(list, shown.stage)) === 'validate-plan') {
+  await update($, stageAsked, () => '')
+  const budget = shown.kind === 'budget'
+  const state = budget ? await budgetState($) : null
+  const answer = rejectAnswer(shown, list, words, await read($, stageLimits), state?.planFiles ?? null)
+  if (!budget && shown.kind !== 'verifier' && roleOf(findStage(list, shown.stage)) === 'validate-plan') {
     // bound to the task re-sized next, or spent by the user's approval
     await update($, stageHoldPlan, () => true)
     await update($, stageHoldBound, () => false)
@@ -1129,7 +1155,14 @@ async function rejectGate($: EngineInterface, note = '', card?: GateCard | null)
   await update($, stageHeld, () => null)
   await update($, stageRejected, () => shown.stage)
   const at = await safeNow($)
-  const entry: Transition = { stage: shown.stage, at, by: 'command', note: 'rejected by the user' + (words ? ': ' + words : ''), event: 'rejected' }
+  const entry: Transition = {
+    // a budget card names no stage: the note goes on the current one
+    stage: budget ? await read($, stageCurrent) : shown.stage,
+    at,
+    by: 'command',
+    note: (budget ? 'budget rejected by the user' : 'rejected by the user') + (words ? ': ' + words : ''),
+    event: 'rejected',
+  }
   await update($, stageHistory, h => capHistory([...h, entry]))
   await persist($)
   return { ok: true, text: answer.text, changed: true, carry: answer.carry }
@@ -1149,7 +1182,8 @@ async function pressGateCard($: EngineInterface, drawn: GateCard, choice: 'appro
     outcome = await rejectGate($, '', now)
     toast($, outcome.text)
   } else {
-    if (now.kind === 'verifier') {
+    if (now.kind === 'budget') outcome = await approveWaitingBudget($)
+    else if (now.kind === 'verifier') {
       // /lk waive answers no continue prompt; from the card the move Claude tried goes on
       const waived = await waive($)
       outcome = waived.ok ? { ...waived, changed: true } : waived
@@ -1888,6 +1922,17 @@ export function wireStage(on: On): void {
       } catch {
         // the answer stands as it is
       }
+      // Claude asked the user for /lk approve or /lk waive in its own words: the gate card answers it. The flag stays until
+      // a move, a new task or an answer; a later short answer (a background task's) does not clear it.
+      try {
+        const answer = (e as { answer?: unknown }).answer
+        if (typeof answer === 'string' && asksApproval(answer)) {
+          const stage = await read($, stageCurrent)
+          await update($, stageAsked, () => stage)
+        }
+      } catch {
+        // the answer stands as it is
+      }
     }
     try {
       await update($, stageTurnRunning, () => false)
@@ -2009,25 +2054,9 @@ export function wireStage(on: On): void {
       height: 1,
       children: segs.map(s => k.text(s.text, { color: s.tone ? TONES[s.tone].fg : undefined, bold: s.bold === true ? true : undefined, wrap: 'truncate' })),
     })
-    // the budget's button; a gate that waits has its card (a plan gate's Approve keeps the label `Approve plan · n files`)
-    const button = bandButton({ ...state, approval: await read($, stageApproval), hold: await read($, stageHoldPlan) })
-    const budgetEl =
-      button?.kind === 'budget'
-        ? k.buttons([
-            {
-              key: 'stage-approve',
-              label: button.label,
-              plain: true,
-              onPress: async () => {
-                const outcome = (await approveRequest($)) ?? (await approveWaitingBudget($))
-                tell($, outcome)
-                await continueAfter($, outcome, 'The user pressed ' + button.label + '.')
-              },
-            },
-          ])
-        : null
-    const below = [budgetEl, cardEl].filter(x => x !== null)
-    const mine = below.length > 0 ? els.Box!({ flexDirection: 'column', children: [line, ...below] }) : line
+    // a gate, a verifier or a file budget that waits has its card (the plan gate's Approve keeps `Approve plan · n files`,
+    // the budget's `Approve budget · n files`)
+    const mine = cardEl ? els.Box!({ flexDirection: 'column', children: [line, cardEl] }) : line
     const theirs = await next(e)
     if (!theirs) return mine as never
     return els.Box!({ flexDirection: 'column', children: [mine, theirs] }) as never
