@@ -1,10 +1,15 @@
-import type { On } from 'claude-code'
+import type { On, SessionMessage } from 'claude-code'
 import { expect, mock, test } from 'claude-code/testing'
 import type { Engine } from 'claude-code/testing'
 
 const CWD = '/work'
 const HOME = '/home/tester'
 const BRAIN = '/work/.claude/brain'
+
+/** What 2.1.325 types a `$.command.run` input as whole: where the command came from and how it presents. */
+const RUN = { origin: { kind: 'composer' }, presentation: { isFullscreen: false, columns: 120 } } as const
+/** A finished child's flags, which 2.1.325 types as whole: neither stream was cut. */
+const FLAGS = { isStdoutTruncated: false, isStderrTruncated: false }
 
 const GOOD = `## Status
 The verifier works and 12 tests pass.
@@ -29,7 +34,7 @@ const BAND = {
   component: 'AbovePrompt',
   requestId: 'band',
   viewport: { columns: 120, rows: 40 },
-  props: { hasSurvey: false, isWorking: false, maxRows: 3, bodyColumns: 118, scroll: { offset: 0, bodyRows: 3 }, view: {} },
+  props: { hasSurvey: false, isCollapsed: false, isWorking: false, maxRows: 3, bodyColumns: 118, scroll: { offset: 0, bodyRows: 3 }, view: {} },
 } as const
 
 const PANE = {
@@ -47,7 +52,7 @@ type Opts = {
   fork?: string | null
   complete?: string | null
   answer?: string
-  messages?: unknown[]
+  messages?: SessionMessage[]
 }
 
 type World = {
@@ -65,9 +70,9 @@ type World = {
   clock: ReturnType<typeof mock.clock>
 }
 
-const MSGS = [
+const MSGS: SessionMessage[] = [
   { role: 'user', text: 'finish the webhook verifier', toolUses: [] },
-  { role: 'assistant', text: 'The verifier is done; wiring is next.', toolUses: [{ tool: 'Edit', input: { file_path: '/work/src/verify.ts' }, result: 'ok' }] },
+  { role: 'assistant', text: 'The verifier is done; wiring is next.', toolUses: [{ tool_use_id: 'tu-1', tool: 'Edit', input: { file_path: '/work/src/verify.ts' }, result: 'ok' }] },
 ]
 
 function world(on: On, o: Opts = {}): World {
@@ -95,7 +100,7 @@ function world(on: On, o: Opts = {}): World {
     return { value: undefined }
   })
   on('fs.exists', ($, e) => ({ value: w.files.has(e.path) }))
-  on('fs.read', ($, e) => (w.files.has(e.path) ? { value: w.files.get(e.path) } : { deny: 'ENOENT' }))
+  on('fs.read', ($, e) => (w.files.has(e.path) ? { value: w.files.get(e.path)! } : { deny: 'ENOENT' }))
   on('fs.write', ($, e) => {
     w.files.set(e.path, e.text)
     w.order.push('write ' + e.path.replace(BRAIN + '/', ''))
@@ -105,14 +110,14 @@ function world(on: On, o: Opts = {}): World {
   on('session.id', () => ({ value: 'session-1' }))
   on('session.cwd', () => ({ value: CWD }))
   on('session.usage', () => ({
-    value: { context: { tokens: w.ctx.percent * 2000, window: 200_000, percent: w.ctx.percent }, rateLimits: [] },
+    value: { startedAt: 0, context: { tokens: w.ctx.percent * 2000, window: 200_000, percent: w.ctx.percent }, rateLimits: [] },
   }))
   on('session.messages', () => ({ value: o.messages ?? MSGS }))
   on('process.run', ($, e) => {
     const argv = e.argv.join(' ')
-    if (argv.includes('rev-parse')) return { value: { exitCode: 0, stdout: 'main\n', stderr: '' } }
-    if (argv.includes('log')) return { value: { exitCode: 0, stdout: 'abc1234 add webhook verifier\ndef5678 scaffold', stderr: '' } }
-    return { value: { exitCode: 1, stdout: '', stderr: '' } }
+    if (argv.includes('rev-parse')) return { value: { exitCode: 0, stdout: 'main\n', stderr: '', ...FLAGS } }
+    if (argv.includes('log')) return { value: { exitCode: 0, stdout: 'abc1234 add webhook verifier\ndef5678 scaffold', stderr: '', ...FLAGS } }
+    return { value: { exitCode: 1, stdout: '', stderr: '', ...FLAGS } }
   })
   on('model.fork', () => {
     w.forks += 1
@@ -121,10 +126,10 @@ function world(on: On, o: Opts = {}): World {
   })
   on('model.complete', () => {
     w.completes += 1
-    if (o.complete === null || o.complete === undefined) return { value: { isAnswered: false, reason: 'empty-reply' } }
+    if (o.complete === null || o.complete === undefined) return { value: { isAnswered: false, reason: 'empty-reply', usage: { input_tokens: 0, output_tokens: 0, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 } } }
     return { value: { isAnswered: true, text: o.complete, usage: { input_tokens: 1, output_tokens: 1, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 } } }
   })
-  on('command.register', () => ({ value: undefined }))
+  on('command.register', ($, e) => ({ value: { command: e.name } }))
   on('command.run', ($, e) => {
     w.commands.push(e.command)
     w.order.push('command ' + e.command)
@@ -142,7 +147,7 @@ function world(on: On, o: Opts = {}): World {
   on('ui.close', () => ({ value: undefined }))
   on('tool.call', ($, e) => {
     if (e.tool === 'AskUserQuestion') {
-      const q = e.questions[0]
+      const q = e.questions[0]!
       w.asks.push(q.question)
       return { result: { answers: { [q.question]: o.answer ?? 'Handoff now' } } }
     }
@@ -170,7 +175,7 @@ async function start($: Engine) {
 }
 
 async function complete($: Engine) {
-  await $.turn.complete({ turnId: 't', answer: 'done', durationMs: 10, isAborted: false, usage: null })
+  await $.turn.complete({ turnId: 't', answer: 'done', durationMs: 10, isAborted: false, reason: 'answer' })
 }
 
 async function step($: Engine, index: number) {
@@ -342,7 +347,7 @@ test('compact interception writes the handoff first, then lets compaction run', 
 test('compact after a /lk-handoff in the same session does not write again', async ($, on) => {
   const w = world(on, { ctx: 60, fork: GOOD })
   await start($)
-  await $.command.run({ command: 'lk-handoff', args: '' })
+  await $.command.run({ command: 'lk-handoff', args: '', ...RUN })
   const writes = w.order.filter(x => x.startsWith('write')).length
   await $.session.compact({ trigger: 'manual', messages: [{ role: 'user', text: 'hi', toolUses: [] }] } as never)
   expect(w.order.filter(x => x.startsWith('write')).length).toBe(writes)
@@ -352,7 +357,7 @@ test('compact after a /lk-handoff in the same session does not write again', asy
 test('facts-only brief when neither model reply has the headings', async ($, on) => {
   const w = world(on, { ctx: 50, fork: 'Sure, here is a summary.', complete: 'Nothing to add.' })
   await start($)
-  const out = await $.command.run({ command: 'lk-handoff', args: '' })
+  const out = await $.command.run({ command: 'lk-handoff', args: '', ...RUN })
   expect(String(out.text)).toContain('(facts)')
   const project = w.files.get(BRAIN + '/project.md') ?? ''
   expect(project).toContain('facts only')
@@ -366,8 +371,8 @@ test('an existing project.md keeps its other sections and frontmatter', async ($
   const existing = '---\ntype: project\nname: "demo"\nupdated: 2026-10-01\n---\n\n## What it is\n\nA toolkit.\n\n## Status today\n\nOld.\n\n## Next\n\n- old step\n\n## Milestones\n\n- M1\n'
   const w = world(on, { ctx: 50, fork: GOOD, files: { [BRAIN + '/project.md']: existing, [BRAIN + '/log.md']: '# Log\n\n- 2026-10-08 — before.\n' } })
   await start($)
-  await $.command.run({ command: 'lk-handoff', args: '' })
-  await $.command.run({ command: 'lk-handoff', args: '' })
+  await $.command.run({ command: 'lk-handoff', args: '', ...RUN })
+  await $.command.run({ command: 'lk-handoff', args: '', ...RUN })
   const project = w.files.get(BRAIN + '/project.md') ?? ''
   expect(project).toContain('name: "demo"')
   expect(project).toContain('## What it is\n\nA toolkit.')
@@ -382,32 +387,32 @@ test('an existing project.md keeps its other sections and frontmatter', async ($
 test('/lk-handoff commands: status, mode, at, warn, band, show, clear, help', async ($, on) => {
   const w = world(on, { ctx: 41, fork: GOOD, files: { [HOME + '/.claude/handoff-guard.json']: '{"warnAt": 0.6}' } })
   await start($)
-  let out = await $.command.run({ command: 'lk-handoff', args: 'status' })
+  let out = await $.command.run({ command: 'lk-handoff', args: 'status', ...RUN })
   expect(String(out.text)).toContain('Context 41%')
   expect(String(out.text)).toContain('warn 60%')
   expect(String(out.text)).toContain('Last handoff: none')
-  out = await $.command.run({ command: 'lk-handoff', args: 'mode auto' })
+  out = await $.command.run({ command: 'lk-handoff', args: 'mode auto', ...RUN })
   expect(out.text).toBe('Mode set to auto.')
-  out = await $.command.run({ command: 'lk-handoff', args: 'mode loud' })
+  out = await $.command.run({ command: 'lk-handoff', args: 'mode loud', ...RUN })
   expect(out.text).toBe('Mode must be ask, auto or off.')
-  out = await $.command.run({ command: 'lk-handoff', args: 'at 0.8' })
+  out = await $.command.run({ command: 'lk-handoff', args: 'at 0.8', ...RUN })
   expect(out.text).toBe('Warning at 60%, handoff at 80%.')
-  out = await $.command.run({ command: 'lk-handoff', args: 'warn 50%' })
+  out = await $.command.run({ command: 'lk-handoff', args: 'warn 50%', ...RUN })
   expect(out.text).toBe('Warning at 50%, handoff at 80%.')
   expect(w.saved.get('settings')).toEqual({ mode: 'auto', handoffAt: 0.8, warnAt: 0.5 })
-  out = await $.command.run({ command: 'lk-handoff', args: 'band off' })
+  out = await $.command.run({ command: 'lk-handoff', args: 'band off', ...RUN })
   expect(out.text).toBe('Band hidden.')
   expect(await bandText($)).toBe('')
-  await $.command.run({ command: 'lk-handoff', args: 'band on' })
-  out = await $.command.run({ command: 'lk-handoff', args: 'show' })
+  await $.command.run({ command: 'lk-handoff', args: 'band on', ...RUN })
+  out = await $.command.run({ command: 'lk-handoff', args: 'show', ...RUN })
   expect(out).toEqual({})
-  out = await $.command.run({ command: 'lk-handoff', args: 'clear' })
+  out = await $.command.run({ command: 'lk-handoff', args: 'clear', ...RUN })
   await settle(w)
   expect(String(out.text)).toContain('Clearing')
   expect(w.commands).toEqual(['clear'])
-  out = await $.command.run({ command: 'lk-handoff', args: 'status' })
+  out = await $.command.run({ command: 'lk-handoff', args: 'status', ...RUN })
   expect(String(out.text)).toContain('Last handoff: 2026-10-09 14:02 (fork) at /work/.claude/brain/project.md')
-  out = await $.command.run({ command: 'lk-handoff', args: 'what' })
+  out = await $.command.run({ command: 'lk-handoff', args: 'what', ...RUN })
   expect(String(out.text)).toContain('/lk-handoff clear')
 })
 
@@ -415,7 +420,7 @@ test('pane shows the last brief and the readings', async ($, on) => {
   const w = world(on, { ctx: 72, fork: GOOD })
   await start($)
   await complete($)
-  await $.command.run({ command: 'lk-handoff', args: '' })
+  await $.command.run({ command: 'lk-handoff', args: '', ...RUN })
   const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
   expect(await ui.find({ type: 'Text', text: /^Context 72%/ })).toBeDefined()
   expect(await ui.find({ type: 'Text', text: 'LAST HANDOFF' })).toBeDefined()
@@ -439,7 +444,7 @@ test('edits seen on tool.call reach the facts', async ($, on) => {
   const w = world(on, { ctx: 50, messages: [] })
   await start($)
   await $.tool.call({ tool: 'Write', file_path: '/work/src/new.ts', content: 'x' })
-  await $.command.run({ command: 'lk-handoff', args: '' })
+  await $.command.run({ command: 'lk-handoff', args: '', ...RUN })
   expect(w.ran).toEqual(['Write'])
   expect(w.files.get(BRAIN + '/project.md')).toContain('src/new.ts')
 })

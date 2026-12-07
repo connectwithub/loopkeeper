@@ -14,7 +14,7 @@ const BAND = {
   component: 'AbovePrompt',
   requestId: 'band',
   viewport: { columns: 120, rows: 40 },
-  props: { hasSurvey: false, isWorking: false, maxRows: 3, bodyColumns: 118, scroll: { offset: 0, bodyRows: 3 }, view: {} },
+  props: { hasSurvey: false, isCollapsed: false, isWorking: false, maxRows: 3, bodyColumns: 118, scroll: { offset: 0, bodyRows: 3 }, view: {} },
 } as const
 
 const PANE = {
@@ -37,7 +37,7 @@ function world(on: On) {
   on('env.get', () => ({ value: '/home/tester' }))
   on('fs.exists', () => ({ value: true }))
   on('fs.read', () => ({ value: '{}' }))
-  on('command.register', () => ({ value: undefined }))
+  on('command.register', ($, e) => ({ value: { command: e.name } }))
   on('session.start', () => ({ cwd: '/work' }))
   on('ui.toast', () => ({ value: undefined }))
   on('ui.open', () => ({ value: { isPlaced: true } }))
@@ -45,7 +45,7 @@ function world(on: On) {
     w.closed.push(e.id)
     return { value: undefined }
   })
-  on('process.run', () => ({ value: { exitCode: 0, stdout: '', stderr: '' } }))
+  on('process.run', () => ({ value: { exitCode: 0, stdout: '', stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }))
   on('audio.play', () => ({ value: undefined }))
   on('tool.call', () => ({ result: 'ok' }))
   on('tool.check', () => ({ decision: 'ask' }))
@@ -142,7 +142,7 @@ test('Mark all seen clears the band and the hero says Nothing waiting; Close clo
   const { w, clock } = world(on)
   await fill($, clock)
   expect((await band($, 'desktop')).text).not.toBe(null)
-  let ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  let ui = await $.ui.mount({ ...PANE, surface: 'desktop' as (typeof SURFACES)[number] })
   await ui.press({ key: 'seen' })
   await ui.unmount()
   expect((await band($, 'terminal')).text).toBe(null)

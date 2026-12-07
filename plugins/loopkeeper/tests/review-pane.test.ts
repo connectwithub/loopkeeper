@@ -3,10 +3,10 @@
 // Kit v3: the item pills keep their width, and the gauges are kit.progress Svg bars off the terminal.
 import { expect, test } from 'claude-code/testing'
 
-import { TONES, barText, pillSvg } from '../hooks/lib/kit.ts'
-import { render } from './render.ts'
-import { reviewWorld } from './review-world.ts'
-import { BAND, lineOf, linePlain, lk, start, tool } from './world.ts'
+import { TONES, barText, pillSvg } from '../hooks/lib/kit'
+import { render } from './render'
+import { reviewWorld } from './review-world'
+import { BAND, lineOf, linePlain, lk, start, tool } from './world'
 
 
 const SURFACES = ['terminal', 'desktop'] as const

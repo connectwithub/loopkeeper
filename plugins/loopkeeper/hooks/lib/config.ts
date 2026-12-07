@@ -188,7 +188,7 @@ export function mergeConfig(user: unknown, project: unknown): Merged {
     for (const key of Object.keys(layer)) {
       if (!(SECTIONS as readonly string[]).includes(key)) problems.push(`${label} config: unknown section "${key}"`)
     }
-    for (const s of SECTIONS) applySection(config[s], layer[s], `${label} ${s}`, problems)
+    for (const s of SECTIONS) applySection(config[s]!, layer[s], `${label} ${s}`, problems)
   }
   return { config: config as unknown as LoopkeeperConfig, problems }
 }

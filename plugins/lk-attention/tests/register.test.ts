@@ -4,6 +4,9 @@ import type { Engine } from 'claude-code/testing'
 
 const SYSTEM = '/usr/share/sounds/freedesktop/stereo/complete.oga'
 
+/** What the engine stamps on a `command.run`: the composer's Enter, on the main screen. */
+const RUN = { origin: { kind: 'composer' }, presentation: { isFullscreen: false, columns: 120 } } as const
+
 type World = {
   saved: Map<string, unknown>
   toasts: string[]
@@ -31,7 +34,7 @@ const BAND = {
   component: 'AbovePrompt',
   requestId: 'band',
   viewport: { columns: 120, rows: 40 },
-  props: { hasSurvey: false, isWorking: false, maxRows: 3, bodyColumns: 118, scroll: { offset: 0, bodyRows: 3 }, view: {} },
+  props: { hasSurvey: false, isCollapsed: false, isWorking: false, maxRows: 3, bodyColumns: 118, scroll: { offset: 0, bodyRows: 3 }, view: {} },
 } as const
 
 const PANE = {
@@ -66,7 +69,7 @@ function world(on: On, o: Opts = {}) {
   on('env.get', () => ({ value: '/home/tester' }))
   on('fs.exists', ($, e) => ({ value: e.path === SYSTEM ? o.systemSound !== false : e.path in files }))
   on('fs.read', ($, e) => ({ value: JSON.stringify(files[e.path] ?? {}) }))
-  on('command.register', () => ({ value: undefined }))
+  on('command.register', ($, e) => ({ value: { command: e.name } }))
   on('session.start', () => ({ cwd: '/work' }))
   on('ui.toast', ($, e) => {
     w.toasts.push(e.text)
@@ -83,9 +86,9 @@ function world(on: On, o: Opts = {}) {
   on('process.run', ($, e) => {
     const argv = [...e.argv]
     w.runs.push(argv)
-    const code = exits[argv[0]]
+    const code = exits[argv[0] ?? '']
     if (code === undefined) return { deny: 'spawn ' + argv[0] + ' ENOENT' }
-    return { value: { exitCode: code, stdout: '', stderr: '' } }
+    return { value: { exitCode: code, stdout: '', stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
   })
   on('audio.play', ($, e) => {
     w.audio.push(e)
@@ -122,7 +125,7 @@ async function turn($: Engine, durationMs: number, extra: Record<string, unknown
 }
 
 async function text($: Engine): Promise<string> {
-  return String((await $.command.run({ command: 'lk-attention', args: 'text' })).text ?? '')
+  return String((await $.command.run({ command: 'lk-attention', args: 'text', ...RUN })).text ?? '')
 }
 
 async function band($: Engine) {
@@ -280,26 +283,26 @@ test('sound falls back from paplay to pw-play, then to the bundled ding', async 
 test('with no system sound the bundled asset plays through $.audio.play, then paplay', async ($, on) => {
   const { w, clock } = world(on, { systemSound: false, audioFails: true })
   await start($)
-  const r = await $.command.run({ command: 'lk-attention', args: 'test' })
+  const r = await $.command.run({ command: 'lk-attention', args: 'test', ...RUN })
   await clock.settle()
   expect(w.audio).toEqual([{ clip: { asset: 'assets/ding.wav' }, shouldLoop: false }])
   const players = w.runs.filter(x => x[0] === 'paplay')
   expect(players.length).toBe(1)
-  expect(players[0][1]).toMatch(/\/assets\/ding\.wav$/)
+  expect(players[0]?.[1]).toMatch(/\/assets\/ding\.wav$/)
   expect(String(r.text)).toContain('sound via paplay')
 })
 
 test('/lk-attention test sends through every channel and reports each', async ($, on) => {
   const { w } = world(on)
   await start($)
-  const r = await $.command.run({ command: 'lk-attention', args: 'test' })
+  const r = await $.command.run({ command: 'lk-attention', args: 'test', ...RUN })
   expect(r.text).toBe(`Test sent: toast; native via notify-send; sound via paplay ${SYSTEM}.`)
   expect(w.toasts).toEqual(['attention test'])
   expect(notifySends(w)[0]).toEqual([
     'notify-send', '-a', 'Claude Code', '-i', 'dialog-information', 'attention test', 'If you can see and hear this, notifications work.',
   ])
   // A second test right away is not rate-limited.
-  await $.command.run({ command: 'lk-attention', args: 'test' })
+  await $.command.run({ command: 'lk-attention', args: 'test', ...RUN })
   expect(notifySends(w).length).toBe(2)
 })
 
@@ -338,7 +341,7 @@ test('config: user and project files merge, and /lk-attention settings win', asy
   await turn($, 25_000)
   await clock.settle()
   expect(w.toasts).toEqual([])
-  const r = await $.command.run({ command: 'lk-attention', args: 'long 20s' })
+  const r = await $.command.run({ command: 'lk-attention', args: 'long 20s', ...RUN })
   expect(r.text).toBe('Turns of 20s or more notify when they finish.')
   expect(w.saved.get('settings')).toEqual({ longTurnMs: 20_000 })
   await turn($, 25_000)
@@ -350,28 +353,28 @@ test('config: user and project files merge, and /lk-attention settings win', asy
 test('switches: off raises nothing, native off and sound off skip their channel, band off hides the band', async ($, on) => {
   const { w, clock } = world(on)
   await start($)
-  await $.command.run({ command: 'lk-attention', args: 'off' })
+  await $.command.run({ command: 'lk-attention', args: 'off', ...RUN })
   await turn($, 25_000)
   await clock.settle()
   expect(w.toasts).toEqual([])
-  await $.command.run({ command: 'lk-attention', args: 'on' })
-  await $.command.run({ command: 'lk-attention', args: 'native off' })
-  await $.command.run({ command: 'lk-attention', args: 'sound off' })
+  await $.command.run({ command: 'lk-attention', args: 'on', ...RUN })
+  await $.command.run({ command: 'lk-attention', args: 'native off', ...RUN })
+  await $.command.run({ command: 'lk-attention', args: 'sound off', ...RUN })
   await turn($, 26_000)
   await clock.settle()
   expect(w.toasts).toEqual(['Claude finished (26s)'])
   expect(w.runs).toEqual([])
   expect((await band($)).text).toBe('attention ● 1 new: done')
-  const r = await $.command.run({ command: 'lk-attention', args: 'band off' })
+  const r = await $.command.run({ command: 'lk-attention', args: 'band off', ...RUN })
   expect(r.text).toBe('Band off.')
   expect((await band($)).text).toBe(null)
-  expect((await $.command.run({ command: 'lk-attention', args: 'sound maybe' })).text).toBe('Use /lk-attention sound on or /lk-attention sound off.')
+  expect((await $.command.run({ command: 'lk-attention', args: 'sound maybe', ...RUN })).text).toBe('Use /lk-attention sound on or /lk-attention sound off.')
 })
 
 test('the pane lists the inbox newest first and Mark all seen clears the band', async ($, on) => {
   const { w, clock } = world(on, { settings: { permissionSignal: 'grace' } })
   await start($)
-  expect((await $.command.run({ command: 'lk-attention', args: '' })).text).toBeUndefined()
+  expect((await $.command.run({ command: 'lk-attention', args: '', ...RUN })).text).toBeUndefined()
   expect(w.opened).toEqual(['attention'])
   await turn($, 25_000)
   await $.tool.check({ tool: 'Bash', input: { command: 'make' }, tool_use_id: 'tu5' } as never)
@@ -453,7 +456,7 @@ test('a subagent ask is ignored by default, and raised with /lk-attention subage
   await $.classic.PermissionRequest({ tool_name: 'Bash', tool_input: { command: 'ls' }, agent_id: 'ag1' } as never)
   await clock.advance(10_000)
   expect(w.toasts).toEqual([])
-  const r = await $.command.run({ command: 'lk-attention', args: 'subagents on' })
+  const r = await $.command.run({ command: 'lk-attention', args: 'subagents on', ...RUN })
   expect(r.text).toBe('Permission waits from subagents notify too.')
   await $.classic.PermissionRequest({ tool_name: 'Bash', tool_input: { command: 'ls' }, agent_id: 'ag1' } as never)
   await clock.settle()
@@ -484,7 +487,7 @@ test('/lk-attention grace and the config files set the grace and subagent switch
   const { w, clock } = world(on, { files: { '/home/tester/.claude/attention.json': { permissionGraceMs: 1000, includeSubagents: true, permissionSignal: 'grace' } } })
   await start($)
   expect(await text($)).toContain('signal grace · grace 1s · subagent asks on')
-  const r = await $.command.run({ command: 'lk-attention', args: 'grace 8s' })
+  const r = await $.command.run({ command: 'lk-attention', args: 'grace 8s', ...RUN })
   expect(r.text).toBe('A permission ask notifies after 8s unanswered.')
   expect(w.saved.get('settings')).toEqual({ permissionGraceMs: 8000 })
   await $.tool.check({ tool: 'Bash', input: { command: 'x' }, tool_use_id: 'g1' } as never)
@@ -492,7 +495,7 @@ test('/lk-attention grace and the config files set the grace and subagent switch
   expect(w.toasts).toEqual([])
   await clock.advance(1_000)
   expect(w.toasts).toEqual(['Claude needs your OK: Bash'])
-  expect((await $.command.run({ command: 'lk-attention', args: 'grace soon' })).text).toBe('Use /lk-attention grace <ms>, such as 4000 or 4s.')
+  expect((await $.command.run({ command: 'lk-attention', args: 'grace soon', ...RUN })).text).toBe('Use /lk-attention grace <ms>, such as 4000 or 4s.')
 })
 
 test('an approved long-running tool (progress drawn within the grace) raises no wait though its call stays open', async ($, on) => {
@@ -549,8 +552,8 @@ test('/lk-attention signal switches modes and the config files can set it', asyn
   const { w, clock } = world(on, { files: { '/work/.claude/attention.json': { permissionSignal: 'grace' } } })
   await start($)
   expect(await text($)).toContain('signal grace')
-  expect((await $.command.run({ command: 'lk-attention', args: 'signal maybe' })).text).toBe('Use /lk-attention signal dialog or /lk-attention signal grace.')
-  const r = await $.command.run({ command: 'lk-attention', args: 'signal dialog' })
+  expect((await $.command.run({ command: 'lk-attention', args: 'signal maybe', ...RUN })).text).toBe('Use /lk-attention signal dialog or /lk-attention signal grace.')
+  const r = await $.command.run({ command: 'lk-attention', args: 'signal dialog', ...RUN })
   expect(r.text).toBe('Permission waits notify only when a dialog is shown.')
   expect(w.saved.get('settings')).toEqual({ permissionSignal: 'dialog' })
   await $.tool.check({ tool: 'Bash', input: { command: 'x' }, tool_use_id: 's1' } as never)

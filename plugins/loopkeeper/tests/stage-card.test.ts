@@ -6,10 +6,10 @@
 import { expect, test } from 'claude-code/testing'
 import type { Engine } from 'claude-code/testing'
 
-import { GATE_COMMANDS, GSD_STAGES, VERIFIER_COMMANDS, gateCard } from '../hooks/lib/stageModel.ts'
-import type { GateCardState, Stage } from '../hooks/lib/stageModel.ts'
-import { BAND, CWD, PROJECT_CONFIG, bash, lk, pressBand, start, texts, world } from './world.ts'
-import type { World } from './world.ts'
+import { GATE_COMMANDS, GSD_STAGES, VERIFIER_COMMANDS, gateCard } from '../hooks/lib/stageModel'
+import type { GateCardState, Stage } from '../hooks/lib/stageModel'
+import { BAND, CWD, PROJECT_CONFIG, bash, lk, pressBand, start, texts, world } from './world'
+import type { World } from './world'
 
 const TOOL = 'mcp__loopkeeper__set_stage'
 const GSD = 'loopkeeper:stage:preset:' + CWD
@@ -157,7 +157,7 @@ test('gateCard: a move that jumped past the next stage’s gate shows the gate a
 
 // The shared world on the desktop, in the gsd preset unless `pipeline` gives the project's stages
 function cardWorld(on: any, pipeline?: Record<string, unknown>): World {
-  const files = pipeline ? { [PROJECT_CONFIG]: JSON.stringify({ pipeline }) } : {}
+  const files: Record<string, string> = pipeline ? { [PROJECT_CONFIG]: JSON.stringify({ pipeline }) } : {}
   const w = world(on, { now: 1_000_000, files, surfaces: ['desktop'] })
   if (!pipeline) w.store.set(GSD, 'gsd')
   return w
@@ -353,7 +353,7 @@ test('the Ship gate: a ship request’s own card asks while it waits; then the s
   await setStage($, { stage: 'ship' })
   await $.turn.start({ text: 'commit it', turnId: 't1' })
   expect(((await $.tool.check(bash('git commit -m x') as never)) as { decision: string }).decision).toBe('deny')
-  await $.turn.complete({ turnId: 't1', answer: 'held', durationMs: 10, isAborted: false, usage: null, reason: 'answer' })
+  await $.turn.complete({ turnId: 't1', answer: 'held', durationMs: 10, isAborted: false, usage: undefined, reason: 'answer' })
   let c = await card($)
   expect(c.approve).toBeNull()
   expect(c.texts).toContain('loopkeeper · ship gate')

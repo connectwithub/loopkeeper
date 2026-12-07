@@ -24,7 +24,7 @@ import {
   type Run,
   type World,
   type WorldOptions,
-} from './world.ts'
+} from './world'
 
 const GSD = 'loopkeeper:stage:preset:' + CWD
 const CARRY_ON = 'Carry on with the task from where you stopped.'

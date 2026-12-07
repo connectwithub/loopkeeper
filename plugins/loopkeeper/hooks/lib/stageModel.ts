@@ -2,9 +2,9 @@
 // growth guard, the plan verdict, the file budget and the band's text. Ported from pipeline-stage's pipeline.ts.
 // Nothing here touches $, so tests call it directly.
 
-import { DEFAULT_PLAN_PATHS } from './config.ts'
-import { CONFIG_FILE, MIN_VERSION, PLUGIN, storeKey, versionAtLeast } from './names.ts'
-import { blocking, findSubject, lastCycle, nameOf, reached } from './reviewModel.ts'
+import { DEFAULT_PLAN_PATHS } from './config'
+import { CONFIG_FILE, MIN_VERSION, PLUGIN, storeKey, versionAtLeast } from './names'
+import { blocking, findSubject, lastCycle, nameOf, reached } from './reviewModel'
 import type { LkSubject } from '../../types/index.d.ts'
 
 export { DEFAULT_PLAN_PATHS }

@@ -20,9 +20,9 @@
 // stays in this file because `$` never crosses an import.
 
 import { atom, read, update } from 'claude-code'
-import type { EngineInterface, On } from 'claude-code'
+import type { EngineInterface, On, RenderChildren } from 'claude-code'
 
-import { mergeConfigText } from './lib/config.ts'
+import { mergeConfigText } from './lib/config'
 import {
   ADR_DIR,
   ADR_DIR_LOG,
@@ -42,12 +42,12 @@ import {
   textListing,
   toolInputOf,
   uniqueId,
-} from './lib/decisionFormats.ts'
-import type { DecisionInput, Entry, Kind, Proposed, Target, WatchConfig } from './lib/decisionFormats.ts'
-import { TONES, makeKit } from './lib/kit.ts'
-import type { Elements, Tone } from './lib/kit.ts'
-import { TOOL, TOOL_FULL, projectConfigPath, subOf, userConfigPath } from './lib/names.ts'
-import { HUB_ID, HUB_ROWS, PANES } from './lib/panes.ts'
+} from './lib/decisionFormats'
+import type { DecisionInput, Entry, Kind, Proposed, Target, WatchConfig } from './lib/decisionFormats'
+import { TONES, makeKit } from './lib/kit'
+import type { Elements, Tone } from './lib/kit'
+import { TOOL, TOOL_FULL, projectConfigPath, subOf, userConfigPath } from './lib/names'
+import { HUB_ID, HUB_ROWS, PANES } from './lib/panes'
 import {
   KEY_BAND,
   KEY_CALLS,
@@ -84,8 +84,8 @@ import {
   recentCalls,
   skippedKey,
   strings,
-} from './lib/watch.ts'
-import type { Proposal } from './lib/watch.ts'
+} from './lib/watch'
+import type { Proposal } from './lib/watch'
 
 const PANE_ID = 'loopkeeper-decisions'
 const LIST_LIMIT = 20
@@ -1043,7 +1043,7 @@ export function wireDecisions(on: On): void {
       const row = k.row({
         key: 'hub-decisions',
         left: [
-          ui.Button({
+          ui.Button!({
             key: 'panel-decisions',
             label: 'Decisions',
             hotkey: '6',
@@ -1164,7 +1164,7 @@ export function wireDecisions(on: On): void {
         children: [
           Text({ color: TONES.muted.fg, wrap: 'truncate-middle', children: [head] }),
           ...(t?.note ? [Text({ color: TONES.warn.fg, children: ['Note: ' + t.note] })] : []),
-          controls,
+          controls as RenderChildren,
         ],
       }),
     ]

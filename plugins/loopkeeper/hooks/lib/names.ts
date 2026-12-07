@@ -22,7 +22,7 @@ export const TOOL = {
   reviewStatus: 'review_status',
   recordDecision: 'record_decision',
 } as const
-export const toolFull = (name: string): string => `mcp__${PLUGIN}__${name}`
+export const toolFull = (name: string): `mcp__${string}__${string}` => `mcp__${PLUGIN}__${name}`
 export const TOOL_FULL = {
   setStage: toolFull(TOOL.setStage),
   reviewCycle: toolFull(TOOL.reviewCycle),
@@ -53,7 +53,7 @@ export function versionAtLeast(version: string, min: string = MIN_VERSION): bool
   const b = parse(min)
   if (!a || !b) return false
   for (let i = 0; i < 3; i++) {
-    if (a[i] !== b[i]) return a[i] > b[i]
+    if (a[i] !== b[i]) return a[i]! > b[i]!
   }
   return true
 }

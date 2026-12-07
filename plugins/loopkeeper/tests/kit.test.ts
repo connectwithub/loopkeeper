@@ -6,10 +6,10 @@
 // variants and the pure helpers, on the terminal (text), the desktop and a mobile table (Svg).
 import { expect, test } from 'claude-code/testing'
 
-import { KIT_VERSION, PALETTE, TONES, barText, clock, makeKit, money, pct, tokensShort } from '../hooks/lib/kit.ts'
-import { CHIP_HEX, PILL, TONE_HEX, extOf, pillSvg, shortPath } from '../hooks/lib/kit.ts'
-import type { Elements, IconName, Kit, PillTone, Role, Tone } from '../hooks/lib/kit.ts'
-import { render } from './render.ts'
+import { KIT_VERSION, PALETTE, TONES, barText, clock, makeKit, money, pct, tokensShort } from '../hooks/lib/kit'
+import { CHIP_HEX, PILL, TONE_HEX, extOf, pillSvg, shortPath } from '../hooks/lib/kit'
+import type { Elements, IconName, Kit, PillTone, Role, Tone } from '../hooks/lib/kit'
+import { render } from './render'
 
 type Node = { type: string; props: Record<string, unknown>; children: unknown[] }
 
@@ -241,7 +241,7 @@ test('section, legend, bar, row, kv and buttons lay out their parts', () => {
     { key: 'b', label: 'B', onPress: () => undefined, plain: true },
   ]) as Node
   expect(bar.props).toEqual({ flexDirection: 'row', flexWrap: 'wrap', columnGap: 2, rowGap: 1 })
-  const [a, b] = bar.children as Node[]
+  const [a, b] = bar.children as [Node, Node]
   expect(Object.keys(a.props).sort()).toEqual(['hotkey', 'key', 'label', 'onPress'])
   expect(b.props.plain).toBe(true)
   expect((k.stack([k.text('x')]) as Node).props).toEqual({ flexDirection: 'column' })
@@ -686,7 +686,7 @@ test('kit v3: header upper-cases its label and right side, bold and quiet, in on
     const n = k.header('Recent files', '3 changed') as Node
     expect(n.type).toBe('Box')
     expect(n.props).toEqual({ flexDirection: 'row', justifyContent: 'space-between', columnGap: 1 })
-    const [label, right] = n.children as Node[]
+    const [label, right] = n.children as [Node, Node]
     expect(textOf(label)).toBe('RECENT FILES')
     expect(label.props).toEqual({ bold: true, color: 'inactive', wrap: 'truncate' })
     expect(textOf(right)).toBe('3 CHANGED')
@@ -791,7 +791,7 @@ test('kit v3: buttons pass a variant only when set and leave plain out unless tr
     { key: 'c', label: 'C', onPress },
     { key: 'd', label: 'D', plain: false, onPress },
   ]) as Node
-  const [a, b, c, d] = row.children as Node[]
+  const [a, b, c, d] = row.children as [Node, Node, Node, Node]
   expect(a.props.variant).toBe('primary')
   expect('plain' in a.props).toBe(false)
   expect(b.props.variant).toBe('secondary')
@@ -897,7 +897,7 @@ test('kit v3: nav draws the current item as bold accent Text and the others as p
     const row = k.nav(NAV_ITEMS([]), 'stage') as Node
     expect(row.type).toBe('Box')
     expect(row.props).toMatchObject({ key: 'nav', flexDirection: 'row', flexWrap: 'wrap', columnGap: 2, rowGap: 1 })
-    const [hub, stage, gates, later] = row.children as Node[]
+    const [hub, stage, gates, later] = row.children as [Node, Node, Node, Node]
     expect(hub.type).toBe('Button')
     expect(hub.props).toMatchObject({ key: 'hub', label: 'Hub', hotkey: '0', plain: true })
     expect('variant' in hub.props).toBe(false)

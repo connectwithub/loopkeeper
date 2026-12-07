@@ -26,8 +26,8 @@ import {
   noteBashWrites,
   raiseTo,
   sectionLayer,
-} from '../hooks/lib/gateRules.ts'
-import { bare, prNumber } from '../hooks/lib/shell.ts'
+} from '../hooks/lib/gateRules'
+import { bare, prNumber } from '../hooks/lib/shell'
 
 // ---- Glob matcher ------------------------------------------------------------------
 

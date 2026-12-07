@@ -28,10 +28,10 @@
 // elsewhere, never a full absolute path. A pill sits in a Box that never shrinks: the name side truncates.
 
 import type { LkFilesView, LkFolderListing } from '../../types/index.d.ts'
-import { baseName, heroFor, touchedCount, touchedRows, treeRows } from './filesModel.ts'
-import type { FilesState, TouchedRow, TreeRow } from './filesModel.ts'
-import { TONES, extOf, shortPath } from './kit.ts'
-import type { Elements, Kit } from './kit.ts'
+import { baseName, heroFor, touchedCount, touchedRows, treeRows } from './filesModel'
+import type { FilesState, TouchedRow, TreeRow } from './filesModel'
+import { TONES, extOf, shortPath } from './kit'
+import type { Elements, Kit } from './kit'
 
 export const FILES_PANE = 'files'
 

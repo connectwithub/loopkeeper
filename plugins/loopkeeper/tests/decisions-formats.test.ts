@@ -13,8 +13,8 @@ import {
   textListing,
   toolInputOf,
   uniqueId,
-} from '../hooks/lib/decisionFormats.ts'
-import type { DecisionRecord } from '../hooks/lib/decisionFormats.ts'
+} from '../hooks/lib/decisionFormats'
+import type { DecisionRecord } from '../hooks/lib/decisionFormats'
 
 const REC: DecisionRecord = {
   id: 'D-20261008-1405',

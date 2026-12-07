@@ -3,7 +3,7 @@
 // the world's `version` option says otherwise.
 import { expect, test } from 'claude-code/testing'
 
-import { BAND, lk, start, texts, world } from './world.ts'
+import { BAND, lk, start, texts, world } from './world'
 
 const NOTE = 'needs Claude Code 2.1.294+, found '
 

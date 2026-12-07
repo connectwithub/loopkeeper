@@ -3,7 +3,7 @@
 import { expect, test } from 'claude-code/testing'
 
 import { CAPS_HINT } from '../hooks/pane'
-import { PANE, setup, spawn, start } from './fixtures'
+import { PANE, SET, setup, spawn, start } from './fixtures'
 
 const cmd = async ($: any, args: string) => (await $.command.run({ command: 'lk-agents', args })).text as string
 const capsLine = (c: { concurrent: string; turn: string; session: string; returned: string; warn: number }) =>
@@ -116,21 +116,21 @@ test('the config.set guard refuses an out-of-range cap, and the caps follow a va
   ]
   await start($)
   for (const value of [-2, 2.5]) {
-    expect((await $.config.set({ key: 'lk-agent-map@loopkeeper.maxConcurrent', value })).deny).toBe(
+    expect((await $.config.set({ key: 'lk-agent-map@loopkeeper.maxConcurrent', value, ...SET })).deny).toBe(
       'agent-map: maxConcurrent takes a whole number, 0 or more (0 means no cap)',
     )
   }
   for (const value of [0, 101]) {
-    expect((await $.config.set({ key: 'lk-agent-map@loopkeeper.warnAtPercent', value })).deny).toBe('agent-map: warnAtPercent takes a number from 1 to 100')
+    expect((await $.config.set({ key: 'lk-agent-map@loopkeeper.warnAtPercent', value, ...SET })).deny).toBe('agent-map: warnAtPercent takes a number from 1 to 100')
   }
-  expect(world.configRows[1].value).toBe(4)
-  expect(world.configRows[2].value).toBe(75)
+  expect(world.configRows[1]!.value).toBe(4)
+  expect(world.configRows[2]!.value).toBe(75)
 
-  expect(await $.config.set({ key: 'lk-agent-map@loopkeeper.maxConcurrent', value: 1 })).toEqual({ value: 1 })
+  expect(await $.config.set({ key: 'lk-agent-map@loopkeeper.maxConcurrent', value: 1, ...SET })).toEqual({ value: 1 })
   expect(await cmd($, 'cap')).toBe(capsLine({ concurrent: '1', turn: '8', session: '40', returned: '150k', warn: 75 }))
   expect((await capsBlock($)).rows.maxConcurrent).toContain('settings')
   // Another row is not this guard's
-  expect(await $.config.set({ key: 'theme', value: 'light' })).toEqual({ value: 'light' })
+  expect(await $.config.set({ key: 'theme', value: 'light', ...SET })).toEqual({ value: 'light' })
 })
 
 test('a settings file changed outside /config loads the caps again', async ($, on) => {
@@ -138,7 +138,7 @@ test('a settings file changed outside /config loads the caps again', async ($, o
   world.configRows = [{ key: 'lk-agent-map@loopkeeper.maxPerTurn', value: 8 }]
   await start($)
   expect(await cmd($, 'cap')).toBe(DEFAULTS)
-  world.configRows[0].value = 3
-  await $.classic.ConfigChange({ hook_event_name: 'ConfigChange', source: 'user_settings' })
+  world.configRows[0]!.value = 3
+  await $.classic.ConfigChange({ source: 'user_settings' })
   expect(await cmd($, 'cap')).toBe(capsLine({ concurrent: '4', turn: '3', session: '40', returned: '150k', warn: 75 }))
 })

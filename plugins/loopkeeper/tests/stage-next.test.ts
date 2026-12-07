@@ -5,10 +5,10 @@
 import { expect, test } from 'claude-code/testing'
 import type { Engine } from 'claude-code/testing'
 
-import { DEFAULT_STAGES, GSD_STAGES, nextStep } from '../hooks/lib/stageModel.ts'
-import type { NextState, Stage } from '../hooks/lib/stageModel.ts'
-import { CWD, PROJECT_CONFIG, lk, start, world } from './world.ts'
-import type { World, WorldOptions } from './world.ts'
+import { DEFAULT_STAGES, GSD_STAGES, nextStep } from '../hooks/lib/stageModel'
+import type { NextState, Stage } from '../hooks/lib/stageModel'
+import { CWD, PROJECT_CONFIG, lk, start, world } from './world'
+import type { World, WorldOptions } from './world'
 
 const TOOL = 'mcp__loopkeeper__set_stage'
 const GSD = { ['loopkeeper:stage:preset:' + CWD]: 'gsd' }
@@ -333,7 +333,7 @@ for (const surface of SURFACES) {
     await start($)
     await sizeLarge($)
     await lk($, 'validate-plan')
-    for (const [id, title] of [['loopkeeper-hub', 'loopkeeper'], ['loopkeeper-stage', 'Stage']]) {
+    for (const [id, title] of [['loopkeeper-hub', 'loopkeeper'], ['loopkeeper-stage', 'Stage']] as const) {
       const ui = await $.ui.mount(pane(id, title, surface))
       const drawn = (await ui.find({ key: 'next-step' })) as Node
       expect(textIn(drawn)).toBe(VALIDATOR)

@@ -22,6 +22,17 @@ export const FAKE = {
   jwt: 'ey' + 'J' + rep('hbGciOi', 2) + '.ey' + 'J' + rep('zdWIiOi', 2) + '.' + rep('SflKxw', 2),
 }
 
+/** A Write call with its whole input, the literal tool name the engine types. */
+export const write = (content: string, file_path = 'src/x.ts') => ({ tool: 'Write' as const, file_path, content })
+
+/** A slash command run with the whole input the engine types: typed at the prompt, on a 120-column main screen. */
+export const cmd = (command: string, args = '') => ({
+  command,
+  args,
+  origin: { kind: 'composer' } as const,
+  presentation: { isFullscreen: false, columns: 120 },
+})
+
 export type World = {
   ran: Array<Record<string, unknown>>
   asked: string[]
@@ -106,6 +117,7 @@ export const BAND = {
   viewport: { columns: 120, rows: 40 },
   props: {
     hasSurvey: false,
+    isCollapsed: false,
     isWorking: false,
     maxRows: 4,
     bodyColumns: 100,

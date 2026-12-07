@@ -1,9 +1,7 @@
 import { expect, test } from 'claude-code/testing'
 
 import { TONES } from '../hooks/kit'
-import { BAND, FAKE, PANE, bandSeen, projectConfig, world } from './world'
-
-const write = (content: string, file_path = 'src/x.ts') => ({ tool: 'Write', file_path, content })
+import { BAND, FAKE, PANE, bandSeen, cmd, projectConfig, world, write } from './world'
 
 test('the band stays empty until the first block or warning', async ($, on) => {
   world(on)
@@ -30,7 +28,7 @@ test('the band counts blocks and allows in one line', async ($, on) => {
 test('/lk-secrets band off hides the band and saves the choice', async ($, on) => {
   const w = world(on)
   await $.tool.call(write(FAKE.aws))
-  const out: any = await $.command.run({ command: 'lk-secrets', args: 'band off' })
+  const out: any = await $.command.run(cmd('lk-secrets', 'band off'))
   expect(out.text).toContain('band off')
   expect(w.store.get('band')).toBe(false)
   const ui = await $.ui.mount(BAND as any)
@@ -50,7 +48,7 @@ test('the saved band setting is loaded at session start', async ($, on) => {
 
 test('/lk-secrets off shows an urgent band: a danger chip and how to resume in the default text color', async ($, on) => {
   world(on)
-  await $.command.run({ command: 'lk-secrets', args: 'off' })
+  await $.command.run(cmd('lk-secrets', 'off'))
   const ui = await $.ui.mount(BAND as any)
   expect(bandSeen(await ui.find({ key: 'secret-guard-band' }))).toEqual({
     text: 'secret-guard  ● off for this session',
@@ -66,7 +64,7 @@ test('the pane shows status, config, counts and masked rows, never the raw value
   world(on, { files: projectConfig({ deny: ['Zorblax'] }) })
   await $.tool.call({ ...write(FAKE.aws), agentId: 'agent-7' })
   await $.tool.call(write('Zorblax', 'README.md'))
-  const opened: any = await $.command.run({ command: 'lk-secrets', args: '' })
+  const opened: any = await $.command.run(cmd('lk-secrets', ''))
   expect(opened).toEqual({})
   const ui = await $.ui.mount(PANE as any)
   expect(await ui.find({ type: 'Text', text: 'Status: ON' })).toBeDefined()
@@ -85,21 +83,18 @@ test('the pane shows status, config, counts and masked rows, never the raw value
 
 test('/lk-secrets test reports what would happen, masked', async ($, on) => {
   world(on)
-  const out: any = await $.command.run({
-    command: 'lk-secrets',
-    args: `test key=${FAKE.stripe} and ${FAKE.jwt}`,
-  })
+  const out: any = await $.command.run(cmd('lk-secrets', `test key=${FAKE.stripe} and ${FAKE.jwt}`))
   expect(out.text).toContain('would BLOCK: Stripe live key (sk_l…')
   expect(out.text).toContain('would ASK (warn): JWT')
   expect(out.text.includes(FAKE.stripe)).toBe(false)
   expect(out.text.includes(FAKE.jwt)).toBe(false)
-  const clean: any = await $.command.run({ command: 'lk-secrets', args: 'test hello world' })
+  const clean: any = await $.command.run(cmd('lk-secrets', 'test hello world'))
   expect(clean.text).toContain('nothing in that text would be flagged')
 })
 
 test('/lk-secrets reload reports the files it found without listing words', async ($, on) => {
   world(on, { files: projectConfig({ deny: ['Zorblax', 'Quuxcorp'], publicPaths: ['README'] }) })
-  const out: any = await $.command.run({ command: 'lk-secrets', args: 'reload' })
+  const out: any = await $.command.run(cmd('lk-secrets', 'reload'))
   expect(out.text).toContain('reloaded /work/.claude/secret-guard.json')
   expect(out.text).toContain('2 deny word(s)')
   expect(out.text.includes('Zorblax')).toBe(false)
@@ -107,6 +102,6 @@ test('/lk-secrets reload reports the files it found without listing words', asyn
 
 test('an unknown subcommand prints usage', async ($, on) => {
   world(on)
-  const out: any = await $.command.run({ command: 'lk-secrets', args: 'dance' })
+  const out: any = await $.command.run(cmd('lk-secrets', 'dance'))
   expect(out.text).toContain('usage: /lk-secrets')
 })

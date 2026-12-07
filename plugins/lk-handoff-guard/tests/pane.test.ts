@@ -1,5 +1,5 @@
 // pane.test.ts: the /lk-handoff show pane and the band, drawn with the kit, on both surfaces.
-import type { On } from 'claude-code'
+import type { On, SessionMessage } from 'claude-code'
 import { expect, mock, test } from 'claude-code/testing'
 import type { Engine } from 'claude-code/testing'
 
@@ -9,6 +9,11 @@ type Node = { type: string; props: Record<string, unknown>; children: unknown[] 
 
 const SURFACES = ['terminal', 'desktop'] as const
 const CWD = '/work'
+
+/** What 2.1.325 types a `$.command.run` input as whole: where the command came from and how it presents. */
+const RUN = { origin: { kind: 'composer' }, presentation: { isFullscreen: false, columns: 120 } } as const
+/** A finished child's flags, which 2.1.325 types as whole: neither stream was cut. */
+const FLAGS = { isStdoutTruncated: false, isStderrTruncated: false }
 
 const GOOD = `## Status
 The verifier works.
@@ -33,7 +38,7 @@ const BAND = {
   component: 'AbovePrompt',
   requestId: 'band',
   viewport: { columns: 120, rows: 40 },
-  props: { hasSurvey: false, isWorking: false, maxRows: 3, bodyColumns: 118, scroll: { offset: 0, bodyRows: 3 }, view: {} },
+  props: { hasSurvey: false, isCollapsed: false, isWorking: false, maxRows: 3, bodyColumns: 118, scroll: { offset: 0, bodyRows: 3 }, view: {} },
 } as const
 
 const PANE = {
@@ -44,9 +49,9 @@ const PANE = {
   props: { title: 'Handoff guard', isFocused: true, bodyColumns: 100, placement: 'inline', scroll: { offset: 0, bodyRows: 40 }, view: {} },
 } as const
 
-const MSGS = [
+const MSGS: SessionMessage[] = [
   { role: 'user', text: 'finish the webhook verifier', toolUses: [] },
-  { role: 'assistant', text: 'The verifier is done; wiring is next.', toolUses: [{ tool: 'Edit', input: { file_path: '/work/src/verify.ts' }, result: 'ok' }] },
+  { role: 'assistant', text: 'The verifier is done; wiring is next.', toolUses: [{ tool_use_id: 'tu-1', tool: 'Edit', input: { file_path: '/work/src/verify.ts' }, result: 'ok' }] },
 ]
 
 /** The stubs of tests/register.test.ts that these drawings need. */
@@ -70,7 +75,7 @@ function world(on: On, o: { ctx: number; store?: Record<string, unknown> }) {
     return { value: undefined }
   })
   on('fs.exists', ($, e) => ({ value: w.files.has(e.path) }))
-  on('fs.read', ($, e) => (w.files.has(e.path) ? { value: w.files.get(e.path) } : { deny: 'ENOENT' }))
+  on('fs.read', ($, e) => (w.files.has(e.path) ? { value: w.files.get(e.path)! } : { deny: 'ENOENT' }))
   on('fs.write', ($, e) => {
     w.files.set(e.path, e.text)
     return { value: undefined }
@@ -79,15 +84,15 @@ function world(on: On, o: { ctx: number; store?: Record<string, unknown> }) {
   on('session.id', () => ({ value: 'session-1' }))
   on('session.cwd', () => ({ value: CWD }))
   on('session.usage', () => ({
-    value: { context: { tokens: w.ctx.percent * 2000, window: 200_000, percent: w.ctx.percent }, rateLimits: [] },
+    value: { startedAt: 0, context: { tokens: w.ctx.percent * 2000, window: 200_000, percent: w.ctx.percent }, rateLimits: [] },
   }))
   on('session.messages', () => ({ value: MSGS }))
-  on('process.run', () => ({ value: { exitCode: 1, stdout: '', stderr: '' } }))
+  on('process.run', () => ({ value: { exitCode: 1, stdout: '', stderr: '', ...FLAGS } }))
   on('model.fork', () => ({
     value: { isAnswered: true, text: GOOD, usage: { input_tokens: 1, output_tokens: 1, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 } },
   }))
-  on('model.complete', () => ({ value: { isAnswered: false, reason: 'empty-reply' } }))
-  on('command.register', () => ({ value: undefined }))
+  on('model.complete', () => ({ value: { isAnswered: false, reason: 'empty-reply', usage: { input_tokens: 0, output_tokens: 0, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 } } }))
+  on('command.register', ($, e) => ({ value: { command: e.name } }))
   on('command.run', ($, e) => {
     w.commands.push(e.command)
     return {}
@@ -114,7 +119,7 @@ async function start($: Engine) {
 }
 
 async function complete($: Engine) {
-  await $.turn.complete({ turnId: 't', answer: 'done', durationMs: 10, isAborted: false, usage: null })
+  await $.turn.complete({ turnId: 't', answer: 'done', durationMs: 10, isAborted: false, reason: 'answer' })
 }
 
 /** Every element of a drawn tree with this type, children and elements passed as props alike. */
@@ -163,7 +168,7 @@ test('the pane draws the handoff state as the hero, tiles, readings with level b
   await start($)
   w.ctx.percent = 72
   await complete($)
-  await $.command.run({ command: 'lk-handoff', args: '' })
+  await $.command.run({ command: 'lk-handoff', args: '', ...RUN })
   for (const surface of SURFACES) {
     const ui = await $.ui.mount({ ...PANE, surface })
     expect(await ui.find({ type: 'Text', text: 'handoff guard' })).toBeDefined()
@@ -251,7 +256,7 @@ test('the drawn pane fills nothing; its pills are Svg chips in the Desktop app a
   await complete($)
   w.ctx.percent = 90
   await complete($)
-  await $.command.run({ command: 'lk-handoff', args: '' })
+  await $.command.run({ command: 'lk-handoff', args: '', ...RUN })
   for (const surface of SURFACES) {
     const ui = await $.ui.mount({ ...PANE, surface })
     const tree: unknown = JSON.parse(JSON.stringify(await ui.drawn()))
@@ -272,7 +277,7 @@ test('the pane root is a page: a column with one row between blocks; the reading
   await start($)
   w.ctx.percent = 72
   await complete($)
-  await $.command.run({ command: 'lk-handoff', args: '' })
+  await $.command.run({ command: 'lk-handoff', args: '', ...RUN })
   for (const surface of SURFACES) {
     const ui = await $.ui.mount({ ...PANE, surface })
     const root = (await ui.drawn()) as Node

@@ -12,11 +12,11 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, On } from 'claude-code'
 
-import { mergeConfigText } from './lib/config.ts'
-import { TONES, makeKit } from './lib/kit.ts'
-import type { Elements, Tone } from './lib/kit.ts'
-import { TOOL_FULL, joinText, projectConfigPath, storeKey, subOf, userConfigPath } from './lib/names.ts'
-import { HUB_ID, HUB_ROWS, PANES } from './lib/panes.ts'
+import { mergeConfigText } from './lib/config'
+import { TONES, makeKit } from './lib/kit'
+import type { Elements, Tone } from './lib/kit'
+import { TOOL_FULL, joinText, projectConfigPath, storeKey, subOf, userConfigPath } from './lib/names'
+import { HUB_ID, HUB_ROWS, PANES } from './lib/panes'
 import {
   CONTEXT_BLOCK,
   KIND_NAMES,
@@ -70,8 +70,8 @@ import {
   validTarget,
   withKind,
   wordOf,
-} from './lib/reviewModel.ts'
-import type { Defaults, Item, KindDefaults, Subject, Subjects } from './lib/reviewModel.ts'
+} from './lib/reviewModel'
+import type { Defaults, Item, KindDefaults, Subject, Subjects } from './lib/reviewModel'
 
 const PANE_ID = 'loopkeeper-review'
 const BAND_KEY = storeKey('review', 'band')
@@ -142,7 +142,7 @@ async function bandShared($: EngineInterface, rest: string[]): Promise<string> {
 }
 
 /** /lk and /loopkeeper: review owns no words of its own there; it adds its line to status, reload and band. */
-async function lk($: EngineInterface, e: { args: string }, next: (e: any) => Promise<{ text?: string } | undefined>) {
+async function lk($: EngineInterface, e: { args: string }, next: (e: any) => Promise<{ text?: string }>) {
   const { sub, rest } = subOf(e.args)
   if (sub === 'band') {
     const after = await next(e)
@@ -418,7 +418,7 @@ export function wireReview(on: On): void {
       const row = kit.row({
         key: 'hub-reviews',
         left: [
-          ui.Button({
+          ui.Button!({
             key: 'panel-reviews',
             label: 'Reviews',
             hotkey: '5',
@@ -446,7 +446,7 @@ export function wireReview(on: On): void {
     const kit = makeKit(ui as unknown as Elements, e.surface)
     const el = ui as unknown as Elements
     // kit v3: a piece that keeps its width beside wrapping text, and a full-width Svg bar where the surface draws Svg
-    const keep = (child: unknown) => el.Box({ flexShrink: 0, children: [child] })
+    const keep = (child: unknown) => el.Box!({ flexShrink: 0, children: [child] })
     const svgBars = e.surface !== 'terminal' && typeof el.Svg === 'function'
     const all = await read($, reviewSubjects)
     const subjects = Object.values(all).sort((a, b) => b.updatedAt - a.updatedAt)

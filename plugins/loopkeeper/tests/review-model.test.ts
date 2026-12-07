@@ -28,8 +28,8 @@ import {
   subjectsFrom,
   verdictOf,
   withKind,
-} from '../hooks/lib/reviewModel.ts'
-import type { Subjects } from '../hooks/lib/reviewModel.ts'
+} from '../hooks/lib/reviewModel'
+import type { Subjects } from '../hooks/lib/reviewModel'
 
 const D = { target: 9.0, maxCycles: 4 }
 const T0 = 1_000_000

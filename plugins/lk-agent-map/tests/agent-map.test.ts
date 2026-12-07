@@ -1,7 +1,8 @@
 import { expect, test } from 'claude-code/testing'
 
 import { buildRows, rowText } from '../hooks/format'
-import { BAND, PANE, complete, mapText, setup, spawn, start, step, usage } from './fixtures'
+import type { AgentRecord } from '../types'
+import { BAND, PANE, RUN, complete, mapText, setup, spawn, start, step, usage } from './fixtures'
 
 /** The band as one string: the Texts of agent-map's line joined by two spaces (the kit line's gap). */
 async function bandLine(ui: any): Promise<string> {
@@ -100,7 +101,7 @@ test('the band is hidden until an agent spawns, then shows one line of chips', a
 test('/lk-agents band off hides the band and saves the switch', async ($, on) => {
   const world = setup(on)
   await twoAgents($, world)
-  const r = await $.command.run({ command: 'lk-agents', args: 'band off' })
+  const r = await $.command.run({ command: 'lk-agents', args: 'band off', ...RUN })
   expect(r.text).toBe('Agent band off')
   expect(world.store.get('band')).toBe(false)
   const ui = await $.ui.mount({ ...BAND, surface: 'terminal' })
@@ -115,7 +116,7 @@ test('/lk-agents clear removes only finished agents', async ($, on) => {
   await spawn($, { toolUseId: 'tu-3', description: 'aborted-one', type: 'Plan', model: 'opus' })
   await complete($, 'agent-tu-1', 1_000)
   await complete($, 'agent-tu-3', 2_000, 'aborted')
-  const r = await $.command.run({ command: 'lk-agents', args: 'clear' })
+  const r = await $.command.run({ command: 'lk-agents', args: 'clear', ...RUN })
   expect(r.text).toBe('Cleared 2 finished agents')
   const text = await mapText($)
   expect(text).toContain('still-running')
@@ -168,17 +169,19 @@ test('the pane keeps every row within bodyColumns', async ($, on) => {
     const b = await ui.find({ key: 'row-' + id })
     expect(b).toBeDefined()
   }
-  const text = (await $.command.run({ command: 'lk-agents', args: 'text' })).text as string
+  const text = (await $.command.run({ command: 'lk-agents', args: 'text', ...RUN })).text as string
   expect(text).toContain('└─ ● a very long description  general-purpose  sonnet')
 })
 
 test('rows laid out for a narrow pane fit its width', () => {
   const now = 100_000
-  const agent = (id: string, parent: string, description: string) => ({
+  const agent = (id: string, parent: string, description: string): AgentRecord => ({
     id, name: 'general-purpose', description, prompt: 'p'.repeat(400), model: 'claude-sonnet-4-6', parent,
-    isTeammate: false, isBackground: false, isSpawned: true, startedAt: 0, runStartedAt: 0,
-    status: 'running' as const, requests: 1, toolCalls: 3, toolsByName: { Read: 3 }, lastTool: 'Read',
+    isTeammate: false, isFork: false, isBackground: false, isSpawned: true, startedAt: 0, runStartedAt: 0,
+    status: 'running', requests: 1, toolCalls: 3, toolsByName: { Read: 3 }, lastTool: 'Read', activity: '', lastActiveAt: 0,
+    waiting: [], stuckNotified: false, muted: false,
     tokens: { input: 1, output: 2, cacheRead: 3, cacheCreate: 4 }, messages: [{ to: 'b', at: 1 }],
+    effort: '', lastRequestTokens: 0, todo: null, costUsd: null,
   })
   const agents = {
     a: agent('a', 'main', 'a very long description that goes on and on'),

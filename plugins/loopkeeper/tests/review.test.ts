@@ -2,9 +2,9 @@
 // kinds, and the config layer. Ported from review-loop's register.test.ts onto the shared fixture.
 import { describe, expect, test } from 'claude-code/testing'
 
-import { TONES } from '../hooks/lib/kit.ts'
-import { reviewWorld } from './review-world.ts'
-import { BAND, CWD, PROJECT_CONFIG, USER_CONFIG, bandLineOf, lineOf, linePlain, lk, start, tool } from './world.ts'
+import { TONES } from '../hooks/lib/kit'
+import { reviewWorld } from './review-world'
+import { BAND, CWD, PROJECT_CONFIG, RUN, USER_CONFIG, bandLineOf, lineOf, linePlain, lk, start, tool } from './world'
 
 const DAY = 24 * 60 * 60 * 1000
 // the shared fixture's mock clock starts here
@@ -16,7 +16,10 @@ const PANE_ID = 'loopkeeper-review'
 const cycle = async ($: any, input: Record<string, unknown>) => String((await tool($, 'review_cycle', input)).result)
 const item = async ($: any, input: Record<string, unknown>) => String((await tool($, 'review_item', input)).result)
 const status = async ($: any, input: Record<string, unknown> = {}) => String((await tool($, 'review_status', input)).result)
-const reviews = async ($: any, args: string) => String(((await $.command.run({ command: 'lk-reviews', args })) as any).text ?? '')
+// A drawn Button by its label: ElementQuery matches on type, key and text, so the label is read off the found element
+const buttonLabelled = async (ui: { findAll: (q: { type?: string }) => Promise<Array<{ props: Record<string, unknown> }>> }, label: string) =>
+  (await ui.findAll({ type: 'Button' })).find(b => b.props.label === label)
+const reviews = async ($: any, args: string) => String(((await $.command.run({ command: 'lk-reviews', args, ...RUN })) as any).text ?? '')
 
 describe('tools', () => {
   test('registers the three tools', { timeoutMs: 20_000 }, async ($, on) => {
@@ -181,7 +184,7 @@ describe('/lk-reviews', () => {
     await cycle($, { subject: 'hero', score: 7.1, items: [{ text: 'Footer', priority: 'p1' }, { text: 'Header', priority: 'p0' }] })
     await cycle($, { subject: 'hero', score: 8.0 })
     await item($, { subject: 'hero', text: 'Footer', done: true, proof: 'out/footer.png' })
-    expect(await $.command.run({ command: 'lk-reviews', args: '' })).toEqual({})
+    expect(await $.command.run({ command: 'lk-reviews', args: '', ...RUN })).toEqual({})
     expect(w.panes).toEqual([PANE_ID])
     const ui = await $.ui.mount({
       plugin: 'loopkeeper',
@@ -443,7 +446,7 @@ describe('config layer', () => {
 describe('allow more passes', () => {
   const OTHER = { kind: 'plugin', name: 'x' }
   const run = async ($: any, args: string, origin?: unknown): Promise<string> =>
-    String(((await $.command.run({ command: 'lk-reviews', args, ...(origin ? { origin } : {}) } as never)) as { text?: string })?.text ?? '')
+    String(((await $.command.run({ command: 'lk-reviews', args, ...RUN, ...(origin ? { origin } : {}) } as never)) as { text?: string })?.text ?? '')
   const answered = (w: any) => w.state.get('reviewAnswered') as { seq: number; text: string } | undefined
   // a critic loop at 4/4 and a review loop at 3/3 with an open item
   async function stuck($: any, kind: 'critic' | 'review' | 'plan' = 'critic') {
@@ -457,11 +460,11 @@ describe('allow more passes', () => {
     await stuck($, 'review')
     const ui = await $.ui.mount({ ...BAND })
     expect(await ui.find({ type: 'Text', text: 'sf · 3/3 rounds used, not done (1 open p0/p1 item)' })).toBeDefined()
-    expect(await ui.find({ type: 'Button', props: { label: 'Allow 3 more' } })).toBeDefined()
-    expect(await ui.find({ type: 'Button', props: { label: 'Stop here' } })).toBeDefined()
+    expect(await buttonLabelled(ui, 'Allow 3 more')).toBeDefined()
+    expect(await buttonLabelled(ui, 'Stop here')).toBeDefined()
     await ui.unmount()
     const pane = await $.ui.mount({ plugin: 'loopkeeper', component: 'Pane', requestId: PANE_ID, surface: 'terminal', viewport: { columns: 120, rows: 40 }, props: { title: 'Review loops', isFocused: true, bodyColumns: 100, placement: 'inline', scroll: { offset: 0, bodyRows: 40 }, view: {} } })
-    expect(await pane.find({ type: 'Button', props: { label: 'Allow 3 more' } })).toBeDefined()
+    expect(await buttonLabelled(pane, 'Allow 3 more')).toBeDefined()
     await pane.unmount()
   })
 
@@ -476,7 +479,7 @@ describe('allow more passes', () => {
     expect(answered(w)).toEqual({ seq: 1, text: 'The user allowed 2 more rounds for sf (now 4). Run the next validation pass.' })
     // no card once there are passes left
     const again = await $.ui.mount({ ...BAND })
-    expect(await again.find({ type: 'Button', props: { label: 'Stop here' } })).toBeUndefined()
+    expect(await buttonLabelled(again, 'Stop here')).toBeUndefined()
     await again.unmount()
   })
 

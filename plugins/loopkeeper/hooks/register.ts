@@ -3,12 +3,12 @@
 
 import type { On } from 'claude-code'
 
-import { wireDecisions } from './decisions.ts'
-import { wireFiles } from './files.ts'
-import { wireGates } from './gates.ts'
-import { wireReview } from './review.ts'
-import { wireRouting } from './routing.ts'
-import { wireStage } from './stage.ts'
+import { wireDecisions } from './decisions'
+import { wireFiles } from './files'
+import { wireGates } from './gates'
+import { wireReview } from './review'
+import { wireRouting } from './routing'
+import { wireStage } from './stage'
 
 export function register(on: On): void {
   wireStage(on)

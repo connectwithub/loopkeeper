@@ -60,7 +60,7 @@ const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
 export function modelLabel(model: string): string {
   const m = String(model || '').toLowerCase().replace(/\./g, '-')
   const hit = /(opus|sonnet|haiku|fable)-(\d{1,2})(?:-(\d{1,2}))?(?!\d)/.exec(m)
-  if (hit) return capital(hit[1]) + ' ' + hit[2] + (hit[3] ? '.' + hit[3] : '')
+  if (hit) return capital(hit[1]!) + ' ' + hit[2] + (hit[3] ? '.' + hit[3] : '')
   const s = shortModel(model)
   if (FAMILIES.includes(s)) return capital(s)
   return s === '?' ? s : cut(String(model).trim().replace(/^claude-/, ''), 24)
@@ -295,7 +295,7 @@ function card(kit: Kit, agents: Agents, a: AgentRecord, now: number, longestMs: 
     : kit.progress(barRatio(a, now, longestMs), svgOk ? { tone: effort.tone } : { width: Math.max(10, o.columns - 11), tone: effort.tone })
   const flag = o.collapsed ? undefined : flagOf(a, now, o.stuckAfterMs ?? DEFAULT_STUCK_MS)
   const ret = returnedNote(agents, a)
-  const column = o.ui.Box({
+  const column = o.ui.Box!({
     flexDirection: 'column',
     flexGrow: 1,
     flexShrink: 1,
@@ -311,8 +311,8 @@ function card(kit: Kit, agents: Agents, a: AgentRecord, now: number, longestMs: 
       ...(open ? detailLines(agents, a, now, Math.max(12, o.columns - 6)).map(quiet) : []),
     ].filter(Boolean),
   })
-  const body = o.ui.Box({ flexDirection: 'row', columnGap: 1, children: [avatar(kit, o.ui, roleOf(a), status, a.effort, CRITTER_SIZE), column] })
-  return o.ui.Box({
+  const body = o.ui.Box!({ flexDirection: 'row', columnGap: 1, children: [avatar(kit, o.ui, roleOf(a), status, a.effort, CRITTER_SIZE), column] })
+  return o.ui.Box!({
     key: 'card-' + a.id,
     flexDirection: 'column',
     width: o.columns,
@@ -344,14 +344,14 @@ const ROW_CRITTER = 24
  */
 export function cardsTree(kit: Kit, agents: Agents, order: readonly string[], now: number, o: CardsOptions): unknown {
   const ids = cardOrder(agents, order)
-  const running = ids.filter(id => agents[id].status === 'running').length
-  const longestMs = Math.max(0, ...ids.map(id => elapsedOf(agents[id], now)))
+  const running = ids.filter(id => agents[id]!.status === 'running').length
+  const longestMs = Math.max(0, ...ids.map(id => elapsedOf(agents[id]!, now)))
   const sections: unknown[] = []
   if (ids.length > 0) {
     sections.push(
       kit.stack([
         kit.header('Agents · ' + ids.length, running + ' running'),
-        kit.list(ids.map(id => card(kit, agents, agents[id], now, longestMs, o))),
+        kit.list(ids.map(id => card(kit, agents, agents[id]!, now, longestMs, o))),
       ]),
     )
   } else if (o.pending.length === 0) {

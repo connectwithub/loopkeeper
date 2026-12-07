@@ -77,7 +77,7 @@ export function parsePrUrl(text: string): PrRef | null {
   const m = PR_URL.exec(typeof text === 'string' ? text : '')
   if (!m) return null
   const n = Number(m[3])
-  return Number.isInteger(n) && n > 0 ? refOf(m[1], m[2], n) : null
+  return Number.isInteger(n) && n > 0 ? refOf(m[1]!, m[2]!, n) : null
 }
 
 /** Every distinct PR URL in a prompt that is only PR URLs; [] for any other prompt. */

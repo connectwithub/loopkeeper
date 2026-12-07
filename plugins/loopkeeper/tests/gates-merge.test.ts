@@ -4,7 +4,7 @@
 // old world's default pipeline did, so the ship gate stays out of these tests.
 import { expect, test } from 'claude-code/testing'
 
-import { bash, CWD, edit, lk, projectGates, startTurn, world, type Run } from './world.ts'
+import { bash, CWD, edit, lk, projectGates, startTurn, world, type Run } from './world'
 
 const MERGE_Q = (what: string) => `Merge now? (loopkeeper: ${what})`
 

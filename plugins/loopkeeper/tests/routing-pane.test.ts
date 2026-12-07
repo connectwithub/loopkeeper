@@ -2,9 +2,9 @@
 // gsd-orchestrator's pane tests; kit v2: `● x` badges, case kept, theme-key colors, no fills).
 import { expect, test } from 'claude-code/testing'
 
-import { TONES } from '../hooks/lib/kit.ts'
-import { render } from './render.ts'
-import { BAND, CWD, bandLineOf, lineOf, linePlain, lk, start, world } from './world.ts'
+import { TONES } from '../hooks/lib/kit'
+import { render } from './render'
+import { BAND, CWD, bandLineOf, lineOf, linePlain, lk, start, world } from './world'
 
 const SLOW = { timeoutMs: 20_000 }
 const SURFACES = ['terminal', 'desktop'] as const
@@ -191,7 +191,7 @@ for (const surface of SURFACES) {
     const items = (nav?.children ?? []) as Node[]
     expect(items.map(n => n.type)).toEqual(['Button', 'Button', 'Button', 'Button', 'Text', 'Button', 'Button'])
     expect(textIn(items[4])).toBe('Routes')
-    expect(items[4].props).toMatchObject({ bold: true, color: TONES.accent.fg })
+    expect(items[4]!.props).toMatchObject({ bold: true, color: TONES.accent.fg })
     const buttons = items.filter(n => n.type === 'Button')
     expect(buttons.map(n => n.props?.hotkey)).toEqual(['0', '1', '2', '3', '5', '6'])
     expect(buttons.map(n => n.props?.label)).toEqual(['Hub', 'Stage', 'Gates', 'Files', 'Reviews', 'Decisions'])

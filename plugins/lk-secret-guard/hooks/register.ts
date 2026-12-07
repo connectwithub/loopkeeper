@@ -83,7 +83,7 @@ export function register(on: On) {
     return next(e)
   })
 
-  on('tool.call', { tool: ['Write', 'Edit', 'MultiEdit', 'NotebookEdit', 'Bash'] }, async ($, e, next) => {
+  on('tool.call', { tool: /^(?:Write|Edit|MultiEdit|NotebookEdit|Bash)$/ }, async ($, e, next) => {
     const fields = e as unknown as Record<string, unknown>
     const target = targetOf(fields)
     if (target === null || target.texts.length === 0) return next(e)
@@ -95,7 +95,7 @@ export function register(on: On) {
     if (verdict.findings.length === 0) return next(e)
 
     const agentId = typeof fields.agentId === 'string' && fields.agentId !== '' ? fields.agentId : undefined
-    const first = verdict.findings[0]
+    const first = verdict.findings[0]!
     if (first.action === 'block') {
       await record($, first, target.where, 'blocked', agentId)
       return { deny: blockMessage(first, target.where) }

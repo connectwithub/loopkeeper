@@ -4,7 +4,7 @@
 // the stage's own session start); subagents and the once-per-turn abort.
 import { expect, test } from 'claude-code/testing'
 
-import { CWD, edit, lk, projectGates, startTurn, world } from './world.ts'
+import { CWD, edit, lk, projectGates, startTurn, world } from './world'
 
 const ASK = (n: number) => `loopkeeper: this turn already touched ${n} files. Allow more?`
 /** These tests make dozens of guarded calls; under a loaded parallel run the 5 s default is too tight. */

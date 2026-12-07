@@ -158,7 +158,7 @@ test('/lk-agents cards lays out one bordered card per agent, running first', asy
   const t0 = 1_000_000
   expect(lines.length).toBe(12)
   expect(lines[0]).toBe('╭' + '─'.repeat(118) + '╮')
-  expect(lines[1].trimEnd()).toBe('│ a running agent with a label lon · general-purpose · sonnet ●' + ' '.repeat(56) + '│')
+  expect(lines[1]!.trimEnd()).toBe('│ a running agent with a label lon · general-purpose · sonnet ●' + ' '.repeat(56) + '│')
   expect(lines[2]).toContain('│ spawned ' + fmtClock(t0 + 5_000) + ' → running 00:57 ')
   expect(lines[3]).toContain('│ 1 tool · last Bash: npm test · 0 tok ')
   expect(lines[4]).toContain('│ from main  [Stop] ')
@@ -291,12 +291,12 @@ test('an outstanding ask shows after the grace, and at once when a permission di
   await world.clock.advance(200)
   expect(await mapText($)).toContain('⏸ waiting: Bash')
 
-  void $.tool.call({ tool: 'Edit', agentId: 'agent-tu-1', tool_use_id: 'tu-e', file_path: '/a' })
+  void $.tool.call({ tool: 'Edit', agentId: 'agent-tu-1', tool_use_id: 'tu-e', file_path: '/a', old_string: 'a', new_string: 'b' })
   await world.clock.settle()
   world.verdicts.set('Edit', 'ask')
   await $.tool.check({ tool: 'Edit', input: { file_path: '/a' }, tool_use_id: 'tu-e' })
   expect(await mapText($)).not.toContain('waiting: Bash, Edit')
-  await $.classic.PermissionRequest({ tool_name: 'Edit', tool_input: { file_path: '/a' }, agent_id: 'agent-tu-1', hook_event_name: 'PermissionRequest' })
+  await $.classic.PermissionRequest({ tool_name: 'Edit', tool_input: { file_path: '/a' }, agent_id: 'agent-tu-1' })
   expect(await mapText($)).toContain('⏸ waiting: Bash, Edit')
 })
 
@@ -311,7 +311,7 @@ test('once a permission dialog has been seen, a long auto-approved command never
   // The asks come from the checks below (see ASK_NOTE)
   world.verdicts.set('Bash', 'ask')
   await $.tool.check({ tool: 'Bash', input: { command: 'rm x' }, tool_use_id: 'tu-a' })
-  await $.classic.PermissionRequest({ tool_name: 'Bash', tool_input: { command: 'rm x' }, agent_id: 'agent-tu-1', hook_event_name: 'PermissionRequest' })
+  await $.classic.PermissionRequest({ tool_name: 'Bash', tool_input: { command: 'rm x' }, agent_id: 'agent-tu-1' })
   await world.clock.advance(1_000)
   await first
 

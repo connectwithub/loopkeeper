@@ -692,7 +692,7 @@ export function register(on: On) {
     let deny: string | null = null
     try {
       const tool = typeof e.tool === 'string' ? e.tool : ''
-      const exempt = tool === 'AskUserQuestion' || tool.startsWith('mcp__handoff-guard__') || (typeof e.consent === 'string' && e.consent !== '')
+      const exempt = tool === 'AskUserQuestion' || tool.startsWith('mcp__handoff-guard__') || ('consent' in e && typeof e.consent === 'string' && e.consent !== '')
       if (!exempt) {
         const cfg = await read($, configAtom)
         // Only auto mode refuses, so only auto mode pays for a fresh reading here.

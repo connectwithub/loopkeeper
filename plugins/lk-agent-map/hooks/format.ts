@@ -206,7 +206,7 @@ export type TreeOptions = {
 /** The spawned agents to draw, in spawn order. */
 export function visibleIds(agents: Agents, order: readonly string[]): string[] {
   const ids = order.filter(id => id !== MAIN && agents[id]?.isSpawned)
-  for (const id of Object.keys(agents)) if (id !== MAIN && agents[id].isSpawned && !ids.includes(id)) ids.push(id)
+  for (const id of Object.keys(agents)) if (id !== MAIN && agents[id]?.isSpawned && !ids.includes(id)) ids.push(id)
   return ids
 }
 
@@ -217,7 +217,7 @@ export function buildRows(agents: Agents, order: readonly string[], opts: TreeOp
   const stuckAfterMs = opts.stuckAfterMs ?? DEFAULT_STUCK_MS
   const reserve = Math.max(0, opts.reserve ?? 0)
   const agentRow = (id: string, lead: string): Row => {
-    const a = agents[id]
+    const a = agents[id]!
     const g = glyphOf(a.status)
     const running = a.status === 'running'
     const flag = flagOf(a, now, stuckAfterMs)
@@ -244,7 +244,7 @@ export function buildRows(agents: Agents, order: readonly string[], opts: TreeOp
   const ids = visibleIds(agents, order)
   const shown = new Set(ids)
   const parentOf = (id: string) => {
-    const p = agents[id].parent
+    const p = agents[id]!.parent
     return p && p !== id && shown.has(p) ? p : MAIN
   }
   if (main) rows.push(...messageRows(agents, main, ids.length ? '│   ' : '', columns))
@@ -257,7 +257,7 @@ export function buildRows(agents: Agents, order: readonly string[], opts: TreeOp
     const kids = ids.filter(id => !placed.has(id) && parentOf(id) === pid)
     kids.forEach(id => placed.add(id))
     kids.forEach((id, i) => {
-      const a = agents[id]
+      const a = agents[id]!
       const last = i === kids.length - 1
       const lead = prefix + (last ? '└─ ' : '├─ ')
       const cont = prefix + (last ? '    ' : '│   ')
@@ -274,7 +274,7 @@ export function buildRows(agents: Agents, order: readonly string[], opts: TreeOp
     if (placed.has(id)) continue
     placed.add(id)
     rows.push(agentRow(id, '└─ '))
-    rows.push(...activityRow(agents[id], '    '))
+    rows.push(...activityRow(agents[id]!, '    '))
   }
   return rows
 }
@@ -382,7 +382,7 @@ export function cardOrder(agents: Agents, order: readonly string[]): string[] {
   const ids = visibleIds(agents, order)
   const rank = (a: AgentRecord) => (a.status !== 'running' ? 2 : a.waiting?.length ? 1 : 0)
   return ids
-    .map((id, i) => ({ id, i, r: rank(agents[id]) }))
+    .map((id, i) => ({ id, i, r: rank(agents[id]!) }))
     .sort((x, y) => x.r - y.r || x.i - y.i)
     .map(x => x.id)
 }
@@ -442,7 +442,7 @@ export function cardOf(agents: Agents, a: AgentRecord, now: number, width: numbe
 
 export function cardsOf(agents: Agents, order: readonly string[], now: number, columns: number, stuckAfterMs = DEFAULT_STUCK_MS): Card[] {
   // A card's border and padding take 4 columns
-  return cardOrder(agents, order).map(id => cardOf(agents, agents[id], now, columns - 4, stuckAfterMs))
+  return cardOrder(agents, order).map(id => cardOf(agents, agents[id]!, now, columns - 4, stuckAfterMs))
 }
 
 /** The cards as text, each in a rounded border, for /lk-agents text and tests. */
@@ -470,7 +470,7 @@ export function cardsText(agents: Agents, order: readonly string[], now: number,
 export function laneHeader(agents: Agents, ids: readonly string[], title: string): string {
   const n = { running: 0, done: 0, failed: 0, other: 0 }
   for (const id of ids) {
-    const s = agents[id].status
+    const s = agents[id]!.status
     if (s === 'running') n.running++
     else if (s === 'done') n.done++
     else if (s === 'failed') n.failed++
@@ -494,13 +494,13 @@ export function teamRows(agents: Agents, order: readonly string[], opts: TreeOpt
   const ids = visibleIds(agents, order)
   const shown = new Set(ids)
   const parentOf = (id: string) => {
-    const p = agents[id].parent
+    const p = agents[id]!.parent
     return p && p !== id && shown.has(p) ? p : MAIN
   }
   const rows: Row[] = []
   if (ids.length === 0) return [{ kind: 'empty', prefix: '', dim: true, body: 'no subagents yet' }]
   const agentRow = (id: string, lead: string): Row => {
-    const a = agents[id]
+    const a = agents[id]!
     const g = glyphOf(a.status)
     const running = a.status === 'running'
     const flag = flagOf(a, now, stuckAfterMs)
@@ -526,13 +526,13 @@ export function teamRows(agents: Agents, order: readonly string[], opts: TreeOpt
     }
   }
   const walk = (pid: string, depth: number) => {
-    const kids = ids.filter(id => !done.has(id) && !agents[id].isTeammate && parentOf(id) === pid)
+    const kids = ids.filter(id => !done.has(id) && !agents[id]!.isTeammate && parentOf(id) === pid)
     const title = 'team of ' + (pid === MAIN ? 'main' : cut(labelOf(agents[pid], pid), LABEL_MAX))
     lane(pid, depth, kids, title)
     for (const id of kids) walk(id, depth + 1)
   }
   walk(MAIN, 0)
-  const mates = ids.filter(id => !done.has(id) && agents[id].isTeammate)
+  const mates = ids.filter(id => !done.has(id) && agents[id]!.isTeammate)
   lane('teammates', 0, mates, 'teammates')
   for (const id of mates) walk(id, 1)
   // A parent cycle leaves agents out: they get a lane of their own
@@ -623,7 +623,7 @@ export function critterSvg(o: { main?: boolean; hat?: string; state?: CritterSta
   const hit = critterCache.get(key)
   if (hit !== undefined) return hit
   const rows = [...(main ? CROWN : HAT), ...BODY]
-  if (state === 'running') POLE.forEach((p, y) => (rows[y] = rows[y].slice(0, 9) + p.slice(9)))
+  if (state === 'running') POLE.forEach((p, y) => (rows[y] = rows[y]!.slice(0, 9) + p.slice(9)))
   const fills: Record<string, string> = {
     H: main ? CRITTER.crown : hat,
     O: CRITTER.outline,

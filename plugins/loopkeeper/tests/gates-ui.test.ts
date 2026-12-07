@@ -8,9 +8,9 @@
 // with pills, type badges and short paths; /lk gates text keeps the status lines.
 import { expect, test } from 'claude-code/testing'
 
-import { TONES, pillSvg } from '../hooks/lib/kit.ts'
-import { BAND, CWD, HOME, bandLineOf, edit, lineOf, linePlain, lk, projectGates, startTurn, texts, userGates, world } from './world.ts'
-import { render } from './render.ts'
+import { TONES, pillSvg } from '../hooks/lib/kit'
+import { BAND, CWD, HOME, bandLineOf, edit, lineOf, linePlain, lk, projectGates, startTurn, texts, userGates, world } from './world'
+import { render } from './render'
 
 const SLOW = { timeoutMs: 20_000 }
 const SURFACES = ['terminal', 'desktop'] as const

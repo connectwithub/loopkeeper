@@ -7,8 +7,8 @@
 import { expect, test } from 'claude-code/testing'
 import type { Engine } from 'claude-code/testing'
 
-import { BAND as WORLD_BAND, CWD, PROJECT_CONFIG, USER_CONFIG, edit, pressBand, pressPane, start, tool, world } from './world.ts'
-import type { World, WorldOptions } from './world.ts'
+import { BAND as WORLD_BAND, CWD, PROJECT_CONFIG, USER_CONFIG, edit, pressBand, pressPane, start, tool, world, RUN } from './world'
+import type { World, WorldOptions } from './world'
 
 const TOOL = 'mcp__loopkeeper__set_stage'
 const GSD = { ['loopkeeper:stage:preset:' + CWD]: 'gsd' }
@@ -57,7 +57,7 @@ async function continued(w: World): Promise<Array<{ text: unknown; origin: unkno
 }
 
 async function cmd($: Engine, args: string): Promise<string> {
-  const out = (await $.command.run({ command: 'lk', args })) as { text?: string }
+  const out = (await $.command.run({ command: 'lk', args, ...RUN })) as { text?: string }
   return out?.text ?? ''
 }
 
@@ -114,10 +114,10 @@ test('/lk approve at the gsd Validate plan gate, idle: one framed prompt; the re
   expect(await cmd($, 'approve')).toBe(APPROVED_GATE)
   const sent = await continued(w)
   expect(sent.length).toBe(1)
-  expect(sent[0].text).toBe('The user ran /lk approve. ' + APPROVED_GATE + ' ' + CARRY_ON)
-  expect(String(sent[0].text).startsWith('The user ran /lk approve. Approved the Validate plan gate')).toBe(true)
+  expect(sent[0]!.text).toBe('The user ran /lk approve. ' + APPROVED_GATE + ' ' + CARRY_ON)
+  expect(String(sent[0]!.text).startsWith('The user ran /lk approve. Approved the Validate plan gate')).toBe(true)
   // framed as the plugin's message, never as the person's own words
-  expect(sent[0].asUser).not.toBe(true)
+  expect(sent[0]!.asUser).not.toBe(true)
   // approving again changes nothing and submits nothing
   expect(await cmd($, 'approve')).toContain('The Validate plan gate is already approved.')
   expect((await continued(w)).length).toBe(1)
@@ -135,8 +135,8 @@ test('the band button "Approve plan · 13 files", idle: one prompt that names th
   await pressButton($)
   const sent = await continued(w)
   expect(sent.length).toBe(1)
-  expect(String(sent[0].text).startsWith('The user pressed Approve plan · 13 files. Approved the Validate plan gate')).toBe(true)
-  expect(String(sent[0].text).endsWith(CARRY_ON)).toBe(true)
+  expect(String(sent[0]!.text).startsWith('The user pressed Approve plan · 13 files. Approved the Validate plan gate')).toBe(true)
+  expect(String(sent[0]!.text).endsWith(CARRY_ON)).toBe(true)
 })
 
 test('the band button "Approve budget · 41 files", idle: one prompt; the validator opening the gate submitted none', { timeoutMs: 20_000 }, async ($, on) => {
@@ -149,7 +149,7 @@ test('the band button "Approve budget · 41 files", idle: one prompt; the valida
   await pressButton($)
   const sent = await continued(w)
   expect(sent.length).toBe(1)
-  expect(sent[0].text).toBe(
+  expect(sent[0]!.text).toBe(
     'The user pressed Approve budget · 41 files. Approved the file budget. File budget: 51 files a turn (41 planned + 10). ' + CARRY_ON,
   )
 })
@@ -175,7 +175,7 @@ test('the Stage pane Approve gate, idle: one prompt', { timeoutMs: 20_000 }, asy
   await ui.unmount()
   const sent = await continued(w)
   expect(sent.length).toBe(1)
-  expect(sent[0].text).toBe('The user pressed Approve gate. ' + APPROVED_GATE + ' ' + CARRY_ON)
+  expect(sent[0]!.text).toBe('The user pressed Approve gate. ' + APPROVED_GATE + ' ' + CARRY_ON)
 })
 
 // ---- Never: approvals that changed nothing, model-side approvals, and the switches -----------------------------
@@ -211,7 +211,7 @@ test('the desktop hosting Claude Code through the SDK (isInteractive false, a de
   expect(await cmd($, 'approve')).toBe(APPROVED_GATE)
   const sent = await continued(w)
   expect(sent.length).toBe(1)
-  expect(sent[0].text).toBe('The user ran /lk approve. ' + APPROVED_GATE + ' ' + CARRY_ON)
+  expect(sent[0]!.text).toBe('The user ran /lk approve. ' + APPROVED_GATE + ' ' + CARRY_ON)
 })
 
 test('no prompt: the kill switch (CLAUDE_MODS_DISABLE=loopkeeper)', { timeoutMs: 20_000 }, async ($, on) => {
@@ -251,7 +251,7 @@ test('an approval during a running turn submits at the main turn end when the st
   await turnComplete($, turn)
   const sent = await continued(w)
   expect(sent.length).toBe(1)
-  expect(sent[0].text).toBe('The user ran /lk approve. ' + APPROVED_GATE + ' ' + CARRY_ON)
+  expect(sent[0]!.text).toBe('The user ran /lk approve. ' + APPROVED_GATE + ' ' + CARRY_ON)
   // taken once: a later turn end submits nothing more
   await turnComplete($, await turnStart($))
   expect((await continued(w)).length).toBe(1)
@@ -260,11 +260,11 @@ test('an approval during a running turn submits at the main turn end when the st
 test("a held approval's prompt goes after the main turn's next-step line, once", { timeoutMs: 20_000 }, async ($, on) => {
   const order: string[] = []
   // above the shared world's stubs (the empty matcher: they have none), so each call is seen as it is made
-  on('ui.log', {}, ($: unknown, e: any, next: (e: unknown) => unknown) => {
+  on('ui.log', {}, ($, e, next) => {
     if (String(e?.text ?? '').startsWith('loopkeeper · ')) order.push('line')
     return next(e)
   })
-  on('prompt.submit', {}, ($: unknown, e: any, next: (e: unknown) => unknown) => {
+  on('prompt.submit', {}, ($, e, next) => {
     if (String(e?.text ?? '').endsWith(CARRY_ON)) order.push('prompt')
     return next(e)
   })
@@ -311,7 +311,7 @@ test('a submit refused once is tried again and sent once', { timeoutMs: 20_000 }
   const sent = await continued(w)
   expect(w.refused()).toBe(1)
   expect(sent.length).toBe(1)
-  expect(sent[0].text).toBe('The user ran /lk approve. ' + APPROVED_GATE + ' ' + CARRY_ON)
+  expect(sent[0]!.text).toBe('The user ran /lk approve. ' + APPROVED_GATE + ' ' + CARRY_ON)
 })
 
 test('a refused submit is dropped when a main turn started before the retry', { timeoutMs: 20_000 }, async ($, on) => {
@@ -467,7 +467,7 @@ test('one continue prompt until the next main turn starts: a second approval bef
 test('a continue prompt a hook drops starts no turn, so it frees the next approval', { timeoutMs: 20_000 }, async ($, on) => {
   let dropped = 0
   // above the world's stub: the first continue prompt is dropped, as a hook answering { drop } does
-  on('prompt.submit', {}, ($: unknown, e: any, next: (e: unknown) => unknown) => {
+  on('prompt.submit', {}, ($, e, next) => {
     if (String(e?.text ?? '').endsWith(CARRY_ON) && dropped === 0) {
       dropped += 1
       return { drop: 'not now' }

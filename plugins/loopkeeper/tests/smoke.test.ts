@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 
-import { BAND, lineOf, start, lk, texts, tool, world } from './world.ts'
+import { BAND, lineOf, start, lk, texts, tool, world } from './world'
 
 test('/lk status combines stage, gates, files, routing, review and decisions in wiring order', { timeoutMs: 20_000 }, async ($, on) => {
   world(on)
@@ -38,7 +38,7 @@ test('stage words, routing words and shared status each belong to one concern', 
 })
 
 // The plan gate exists in the gsd preset; a plan validator that completed while planning counts for the gate.
-const VALIDATOR = { tool: 'Agent', subagent_type: 'general-purpose', description: 'Plan validator: check the plan', prompt: 'x' }
+const VALIDATOR = { tool: 'Agent', subagent_type: 'general-purpose', description: 'Plan validator: check the plan', prompt: 'x' } as const
 
 test('a plan review pass with no open p0 or p1 makes stage record the consistent verdict', { timeoutMs: 20_000 }, async ($, on) => {
   world(on)
@@ -86,7 +86,7 @@ test('the band lists the six concerns in wiring order', async ($, on) => {
   await tool($, 'record_decision', { decision: 'Keep one band line per concern', why: 'readability', tags: ['ui'] })
   const ui = await $.ui.mount(BAND)
   const top = await ui.find({ type: 'Box' })
-  const first = texts(top).map(t => t.trim().split(/\s+/)[0])
+  const first = texts(top).map(t => t.trim().split(/\s+/)[0]!)
   const order = first.filter(w => ['stage', 'gates', 'files', 'routing', 'review', 'decisions'].includes(w))
   expect([...new Set(order)]).toEqual(['stage', 'gates', 'files', 'routing', 'review', 'decisions'])
   // every concern after the stage draws the band grammar: a bold label in the default color, then `● word` chips

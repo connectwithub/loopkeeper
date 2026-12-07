@@ -11,7 +11,7 @@ export type RuleRow = { key: string; name: string; source: 'built-in' | 'config'
 
 /** The newest decision that blocked a call, or null. */
 export function lastBlocked(rows: readonly LogRow[]): LogRow | null {
-  for (let i = rows.length - 1; i >= 0; i--) if (rows[i].action === 'blocked') return rows[i]
+  for (let i = rows.length - 1; i >= 0; i--) { const r = rows[i]; if (r?.action === 'blocked') return r }
   return null
 }
 

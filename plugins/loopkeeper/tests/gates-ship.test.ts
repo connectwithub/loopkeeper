@@ -5,11 +5,11 @@
 // fallback-question cases are replaced by their stage-atom equivalents: no question is ever asked about shipping.
 import { expect, test } from 'claude-code/testing'
 
-import { contextText, DEFAULTS, shipCommands } from '../hooks/lib/gateRules.ts'
-import { TONES } from '../hooks/lib/kit.ts'
-import { bare } from '../hooks/lib/shell.ts'
-import { GSD_STAGES } from '../hooks/lib/stageModel.ts'
-import { bandLineOf, bash, CWD, edit, linePlain, lk, projectGates, startTurn, world, type World } from './world.ts'
+import { contextText, DEFAULTS, shipCommands } from '../hooks/lib/gateRules'
+import { TONES } from '../hooks/lib/kit'
+import { bare } from '../hooks/lib/shell'
+import { GSD_STAGES } from '../hooks/lib/stageModel'
+import { bandLineOf, bash, CWD, edit, linePlain, lk, projectGates, startTurn, world, type World } from './world'
 
 const MERGE_Q = 'Merge now? (loopkeeper: push to the default branch)'
 const OVERRIDES = 'loopkeeper:gates:overrides:sess-1'

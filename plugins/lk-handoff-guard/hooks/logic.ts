@@ -328,7 +328,7 @@ export function renderTranscript(messages: readonly Msg[], maxChars = 60_000): s
     const role = m.role === 'user' && isMeta(String(m.text ?? '')) ? 'system signal (not the user)' : m.role
     const text = clip(redact(String(m.text ?? '')), 1500)
     const tools = (Array.isArray(m.toolUses) ? m.toolUses : []).map(
-      t => `  [tool ${t.tool}${t.isError ? ' ERROR' : ''}] ${clip(redact(JSON.stringify(t.input ?? {})), 200)}`,
+      (t: NonNullable<Msg['toolUses']>[number]) => `  [tool ${t.tool}${t.isError ? ' ERROR' : ''}] ${clip(redact(JSON.stringify(t.input ?? {})), 200)}`,
     )
     return [`### ${role}`, text, ...tools].filter(Boolean).join('\n')
   })
@@ -351,13 +351,13 @@ export function parseBrief(text: unknown): Parsed | null {
   const marks: { h: Heading; start: number; end: number }[] = []
   let m: RegExpExecArray | null
   while ((m = re.exec(t)) !== null) {
-    const h = HEADINGS.find(x => x.toLowerCase() === m![1].toLowerCase())
+    const h = HEADINGS.find(x => x.toLowerCase() === m![1]!.toLowerCase())
     if (h) marks.push({ h, start: m.index, end: m.index + m[0].length })
   }
   const out: Partial<Parsed> = {}
   marks.forEach((mk, i) => {
     if (out[mk.h] !== undefined) return
-    out[mk.h] = t.slice(mk.end, i + 1 < marks.length ? marks[i + 1].start : t.length).trim()
+    out[mk.h] = t.slice(mk.end, i + 1 < marks.length ? marks[i + 1]!.start : t.length).trim()
   })
   return HEADINGS.every(h => out[h] !== undefined) ? (out as Parsed) : null
 }
@@ -398,13 +398,13 @@ function maskSpans(text: string): string {
  */
 export function markUnverifiedFigures(text: string, facts: string): { text: string; flagged: string[] } {
   const allowed: number[] = []
-  for (const m of maskSpans(facts).matchAll(FIGURE)) allowed.push(valueOf(m[1], m[2]))
+  for (const m of maskSpans(facts).matchAll(FIGURE)) allowed.push(valueOf(m[1]!, m[2]))
   for (const m of facts.matchAll(/\d+(?:\.\d+)?/g)) allowed.push(Number(m[0]))
   const masked = maskSpans(text)
   const flagged: string[] = []
   const cuts: { at: number; fig: string }[] = []
   for (const m of masked.matchAll(FIGURE)) {
-    const v = valueOf(m[1], m[2])
+    const v = valueOf(m[1]!, m[2])
     if (!m[2] && Number.isInteger(v) && v < 10) continue
     const k = m[2] === 'k' || m[2] === 'K'
     if (allowed.some(a => (k ? Math.abs(a - v) < 1000 : a === v))) continue
@@ -568,7 +568,7 @@ export function replaceSection(doc: string, heading: string, body: string): stri
   }
   let end = lines.length
   for (let i = start + 1; i < lines.length; i++) {
-    if (/^## /.test(lines[i])) {
+    if (/^## /.test(lines[i]!)) {
       end = i
       break
     }
@@ -582,7 +582,7 @@ export function setFrontmatter(doc: string, key: string, value: string): string 
   const m = /^---\n([\s\S]*?)\n---\n/.exec(doc)
   if (!m) return doc
   const re = new RegExp(`^${key}:.*$`, 'm')
-  const front = re.test(m[1]) ? m[1].replace(re, `${key}: ${value}`) : `${m[1]}\n${key}: ${value}`
+  const front = re.test(m[1]!) ? m[1]!.replace(re, `${key}: ${value}`) : `${m[1]}\n${key}: ${value}`
   return `---\n${front}\n---\n` + doc.slice(m[0].length)
 }
 

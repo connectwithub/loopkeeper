@@ -2,7 +2,7 @@
 // Ported from gsd-orchestrator's classify.ts. Pure: this file never sees $.
 
 import type { LkRole, LkRouteDecision, LkRoutingConfig } from '../../types/index.d.ts'
-import { PRIORITY, ROLES, isModelName, isRole, resolveModel, shortModel } from './routingConfig.ts'
+import { PRIORITY, ROLES, isModelName, isRole, resolveModel, shortModel } from './routingConfig'
 
 /** How much of the subagent's prompt the classifier reads. */
 export const PROMPT_CHARS = 300

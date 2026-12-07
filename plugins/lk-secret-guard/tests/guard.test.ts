@@ -1,8 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 
-import { CWD, FAKE, globalConfig, projectConfig, world } from './world'
-
-const write = (content: string, file_path = 'src/x.ts') => ({ tool: 'Write', file_path, content })
+import { CWD, FAKE, cmd, globalConfig, projectConfig, world, write } from './world'
 
 // ---- One test per blocking pattern -------------------------------------------
 
@@ -68,7 +66,7 @@ test('a warn with nobody to ask (-p, SDK) is allowed with a toast', async ($, on
   expect(out).toEqual({ result: 'ran' })
   expect(w.toasts.length).toBe(1)
   expect(w.toasts[0]).toContain('no one to ask')
-  expect(w.toasts[0].includes(FAKE.jwt)).toBe(false)
+  expect(w.toasts[0]!.includes(FAKE.jwt)).toBe(false)
 })
 
 test('a warn the person dismisses is refused', async ($, on) => {
@@ -259,7 +257,7 @@ test('a malformed config file is ignored with a toast that does not quote it', a
   expect(out.deny).toContain('AWS access key')
   expect(w.toasts.length).toBe(1)
   expect(w.toasts[0]).toContain('not a JSON object')
-  expect(w.toasts[0].includes('Zorblax')).toBe(false)
+  expect(w.toasts[0]!.includes('Zorblax')).toBe(false)
 })
 
 // ---- Subagents, off switch, fail closed -------------------------------------------
@@ -272,11 +270,11 @@ test("a subagent's write is guarded too", async ($, on) => {
 
 test('/lk-secrets off passes everything through, /lk-secrets on restores it', async ($, on) => {
   const w = world(on)
-  const offText: any = await $.command.run({ command: 'lk-secrets', args: 'off' })
+  const offText: any = await $.command.run(cmd('lk-secrets', 'off'))
   expect(offText.text).toContain('off for this session')
   const passed = await $.tool.call(write(FAKE.aws))
   expect(passed).toEqual({ result: 'ran' })
-  await $.command.run({ command: 'lk-secrets', args: 'on' })
+  await $.command.run(cmd('lk-secrets', 'on'))
   const blocked: any = await $.tool.call(write(FAKE.aws))
   expect(blocked.deny).toBeDefined()
   expect(w.ran.length).toBe(1)
