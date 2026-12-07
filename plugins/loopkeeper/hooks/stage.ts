@@ -9,13 +9,13 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, On } from 'claude-code'
 
-import { mergeConfig, parseConfigText } from './lib/config.ts'
-import { REQUEST_KEY, answerText, carryText, liveRequests, mergeLayers, parseRequestKey, requestChoices } from './lib/gateRules.ts'
-import type { RequestChoice } from './lib/gateRules.ts'
-import { TONES, makeKit } from './lib/kit.ts'
-import type { Elements, Tone } from './lib/kit.ts'
-import { PLUGIN, TOOL, TOOL_FULL, joinText, projectConfigPath, storeKey, subOf, userConfigPath } from './lib/names.ts'
-import { HUB_ID, HUB_ROWS, PANES } from './lib/panes.ts'
+import { mergeConfig, parseConfigText } from './lib/config'
+import { REQUEST_KEY, answerText, carryText, liveRequests, mergeLayers, parseRequestKey, requestChoices } from './lib/gateRules'
+import type { RequestChoice } from './lib/gateRules'
+import { TONES, makeKit } from './lib/kit'
+import type { Elements, Tone } from './lib/kit'
+import { PLUGIN, TOOL, TOOL_FULL, joinText, projectConfigPath, storeKey, subOf, userConfigPath } from './lib/names'
+import { HUB_ID, HUB_ROWS, PANES } from './lib/panes'
 import {
   approvedAfterBack,
   BAND_KEY,
@@ -92,9 +92,9 @@ import {
   verifiedBy,
   versionNote,
   wantsHold,
-} from './lib/stageModel.ts'
-import { REVIEW_KEY } from './lib/reviewModel.ts'
-import type { Approval, By, Config, GateCard, Held, Limits, Size, Stage, Transition, Verdict } from './lib/stageModel.ts'
+} from './lib/stageModel'
+import { REVIEW_KEY } from './lib/reviewModel'
+import type { Approval, By, Config, GateCard, Held, Limits, Size, Stage, Transition, Verdict } from './lib/stageModel'
 import type { LkGateConfig, LkGateLogRow, LkGateRequest, LkNext, LkSubject } from '../types/index.d.ts'
 
 // ---- State: everything a drawing reads lives in $.state, so it survives a hot reload ---------------------------
@@ -1548,7 +1548,7 @@ function bandWordOf(rest: string[]): string | null {
   return words.find(w => w === 'on' || w === 'off') ?? ''
 }
 
-async function lk($: EngineInterface, e: { args?: unknown; origin?: unknown }, next: LkNext): Promise<{ text?: string } | undefined> {
+async function lk($: EngineInterface, e: { args?: unknown; origin?: unknown }, next: LkNext): Promise<{ text?: string }> {
   const args = typeof e?.args === 'string' ? e.args : ''
   const origin = e?.origin as { kind?: unknown } | undefined
   const fromPerson = !origin || origin.kind === 'composer' || origin.kind === 'bridge' || origin.kind === 'sdk'
@@ -1931,7 +1931,7 @@ export function wireStage(on: On): void {
 
   // The map entry goes once the call settles: from Claude Code 2.1.312 the check that reserves runs inside the call. A
   // call that did not edit ({ deny }, isError or a throw) releases its path; a throw goes on to the .catch handler.
-  on('tool.call', { tool: GUARDED_TOOLS }, async ($, e, next) => {
+  on('tool.call', { tool: /^(?:Edit|Write|MultiEdit|NotebookEdit)$/ }, async ($, e, next) => {
     const id = e.tool_use_id
     let edited = false
     try {
@@ -1984,7 +1984,7 @@ export function wireStage(on: On): void {
     if (!shown) {
       const theirs = await next(e)
       if (!theirs) return cardEl as never
-      return els.Box({ flexDirection: 'column', children: [cardEl, theirs] }) as never
+      return els.Box!({ flexDirection: 'column', children: [cardEl, theirs] }) as never
     }
     const state = await budgetState($)
     const warnings = [await read($, stageVersionNote), (await read($, stageDisabled)) ? DISABLED_NOTE : ''].filter(Boolean)
@@ -2003,7 +2003,7 @@ export function wireStage(on: On): void {
       },
       typeof props.bodyColumns === 'number' && props.bodyColumns > 0 ? props.bodyColumns : 80,
     )
-    const line = els.Box({
+    const line = els.Box!({
       key: 'stage-band',
       flexDirection: 'row',
       height: 1,
@@ -2027,10 +2027,10 @@ export function wireStage(on: On): void {
           ])
         : null
     const below = [budgetEl, cardEl].filter(x => x !== null)
-    const mine = below.length > 0 ? els.Box({ flexDirection: 'column', children: [line, ...below] }) : line
+    const mine = below.length > 0 ? els.Box!({ flexDirection: 'column', children: [line, ...below] }) : line
     const theirs = await next(e)
     if (!theirs) return mine as never
-    return els.Box({ flexDirection: 'column', children: [mine, theirs] }) as never
+    return els.Box!({ flexDirection: 'column', children: [mine, theirs] }) as never
   })
 
   // The Stage pane (/lk stage, or 1 in any loopkeeper pane), drawn with the kit: hero, stepper and bar, tiles, gates, history, buttons
@@ -2074,10 +2074,10 @@ export function wireStage(on: On): void {
       tone: warnings.length > 0 || waiting(list[ci]) ? 'warn' : 'info',
     })
     // the next-step sentence, its own line under the hero
-    const nextText = els.Box({ key: 'next-step', flexDirection: 'column', children: [k.text(await nextSentence($), { wrap: 'wrap' })] })
+    const nextText = els.Box!({ key: 'next-step', flexDirection: 'column', children: [k.text(await nextSentence($), { wrap: 'wrap' })] })
 
     // ✓ Plan ─ ● Execute ⚑ ─ ○ QA ─ ○ Ship ⚑, then a bar of the stages done
-    const steps = els.Text({
+    const steps = els.Text!({
       wrap: 'wrap',
       children: list.flatMap((s, i) => {
         const text = (i < ci ? '✓ ' : i === ci ? '● ' : '○ ') + s.label + (s.gate === true ? ' ⚑' : '') + (s.requiresAgent ? ' ⇄' : '')
@@ -2291,7 +2291,7 @@ export function wireStage(on: On): void {
         tone: warnings.length > 0 || waits ? 'warn' : 'info',
       })
       // the next-step sentence, its own line under the hero
-      const nextText = els.Box({ key: 'next-step', flexDirection: 'column', children: [k.text(await nextSentence($), { wrap: 'wrap' })] })
+      const nextText = els.Box!({ key: 'next-step', flexDirection: 'column', children: [k.text(await nextSentence($), { wrap: 'wrap' })] })
       // the band line's words without its label, quiet
       const band = fitBand(
         {
@@ -2311,7 +2311,7 @@ export function wireStage(on: On): void {
       const stageRow = k.row({
         key: 'hub-stage',
         left: [
-          els.Button({
+          els.Button!({
             key: 'panel-stage',
             label: 'Stage',
             hotkey: '1',

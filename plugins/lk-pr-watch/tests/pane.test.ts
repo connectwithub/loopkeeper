@@ -5,7 +5,7 @@ import type { Engine, MockClock } from 'claude-code/testing'
 
 import { TONES, barText, pillSvg } from '../hooks/kit'
 import type { Tone } from '../hooks/kit'
-import { MIXED, PR_VIEW, bandSeen, graphql, pass } from './fixtures'
+import { MIXED, PR_VIEW, RUN, bandSeen, graphql, pass } from './fixtures'
 
 type Node = { type: string; props: Record<string, unknown>; children: unknown[] }
 
@@ -25,7 +25,7 @@ const BAND = {
   component: 'AbovePrompt',
   requestId: 'band',
   viewport: { columns: 120, rows: 40 },
-  props: { hasSurvey: false, isWorking: false, maxRows: 3, bodyColumns: 118, scroll: { offset: 0, bodyRows: 3 }, view: {} },
+  props: { hasSurvey: false, isCollapsed: false, isWorking: false, maxRows: 3, bodyColumns: 118, scroll: { offset: 0, bodyRows: 3 }, view: {} },
 } as const
 
 const PANE = {
@@ -71,7 +71,7 @@ function world(on: On, opts: { noPr?: boolean } = {}): World {
   on('env.get', () => ({ value: '/home/tester' }))
   on('fs.exists', () => ({ value: false }))
   on('fs.read', () => ({ value: '{}' }))
-  on('command.register', () => ({ value: undefined }))
+  on('command.register', ($, e) => ({ value: { command: e.name } }))
   on('ui.toast', () => ({ value: undefined }))
   on('ui.log', () => ({ value: undefined }))
   on('ui.open', () => ({ value: { isPlaced: true } }))
@@ -94,8 +94,8 @@ function world(on: On, opts: { noPr?: boolean } = {}): World {
 async function fixture($: Engine, w: World): Promise<void> {
   await $.session.start({ surface: 'terminal', isInteractive: true, cwd: '/work' })
   await w.clock.settle()
-  await $.command.run({ command: 'lk-prs', args: 'add 7' })
-  await $.command.run({ command: 'lk-prs', args: 'add 9' })
+  await $.command.run({ command: 'lk-prs', args: 'add 7', ...RUN })
+  await $.command.run({ command: 'lk-prs', args: 'add 9', ...RUN })
 }
 
 test('the pane draws the branch PR as the hero, tiles over every PR, and one card per PR', async ($, on) => {
@@ -157,13 +157,13 @@ test('the pane is a page: hero, tiles, the Watched block and the buttons one row
     const ui = await $.ui.mount({ ...PANE, surface })
     const root = (await ui.drawn()) as Node
     expect(root.props).toMatchObject({ flexDirection: 'column', rowGap: 1 })
-    const blocks = root.children as Node[]
+    const blocks = root.children as [Node, Node, Node, Node]
     expect(blocks).toHaveLength(4)
     // the Watched block is one tight stack: the header, then the cards' list right under it
     const watched = blocks[2]
     expect(watched.props?.flexDirection).toBe('column')
     expect(watched.props?.rowGap).toBeUndefined()
-    const [header, cards] = watched.children as Node[]
+    const [header, cards] = watched.children as [Node, Node]
     expect(JSON.stringify(header)).toContain('Watched · 3')
     expect((watched.children as Node[])).toHaveLength(2)
     // the cards' parent keeps one row between cards
@@ -186,13 +186,13 @@ test('Copy URL, Stop watching and Close keep their effect on both surfaces', asy
   }
   expect(w.copied).toEqual(['https://github.com/acme/widgets/pull/42', 'https://github.com/acme/widgets/pull/42'])
   expect(w.closed).toEqual(['pr-watch', 'pr-watch'])
-  let ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
-  await ui.press({ key: 'rm-9' })
-  await ui.unmount()
-  ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
-  expect(await ui.find({ type: 'Text', text: /^Watched · 2$/ })).toBeDefined()
-  expect(await ui.find({ key: 'rm-9' })).toBeUndefined()
-  await ui.unmount()
+  const desktop = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  await desktop.press({ key: 'rm-9' })
+  await desktop.unmount()
+  const terminal = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  expect(await terminal.find({ type: 'Text', text: /^Watched · 2$/ })).toBeDefined()
+  expect(await terminal.find({ key: 'rm-9' })).toBeUndefined()
+  await terminal.unmount()
 })
 
 test('no PR watched: a quiet hero and the refresh and close buttons', async ($, on) => {

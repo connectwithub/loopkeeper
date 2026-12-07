@@ -22,8 +22,14 @@ export const BAND = {
   component: 'AbovePrompt',
   requestId: 'above-prompt',
   viewport: { columns: 120, rows: 40 },
-  props: { hasSurvey: false, isWorking: true, maxRows: 4, bodyColumns: 110, scroll: { offset: 0, bodyRows: 1 }, view: {} },
+  props: { hasSurvey: false, isWorking: true, isCollapsed: false, maxRows: 4, bodyColumns: 110, scroll: { offset: 0, bodyRows: 1 }, view: {} },
 } as const
+
+/** What 2.1.325 types a `$.command.run` input as whole: where the command came from and how it presents. */
+export const RUN = { origin: { kind: 'composer' }, presentation: { isFullscreen: false, columns: 120 } } as const
+
+/** What it types a `$.config.set` input as whole: the row's old value and who owns it, besides key and value. */
+export const SET = { previous: 0, provider: { plugin: 'engine', tier: 'core' }, origin: { kind: 'composer' } } as const
 
 export const PANE = {
   plugin: 'lk-agent-map',

@@ -8,7 +8,7 @@ import { critterSvg, effortLook } from '../hooks/format'
 import { applySpawn, applyStep, blankAgent, spawnFacts, todoOf } from '../hooks/model'
 import { barRatio, ctxRatio, modelLabel, modelLine, progressText, roleOf, sessionTotals, statsText, stepText } from '../hooks/pane'
 import { PRICES, costUsd, mergePrices, priceOf } from '../hooks/prices'
-import { BAND, PANE, complete, setup, spawn, start, usage } from './fixtures'
+import { BAND, PANE, RUN, complete, setup, spawn, start, usage } from './fixtures'
 import type { Usage, World } from './fixtures'
 
 const SURFACES = ['terminal', 'desktop'] as const
@@ -32,7 +32,7 @@ function window1M(on: any) {
   on('session.usage', () => ({ value: { startedAt: 0, context: { tokens: 0, window: 1_000_000, percent: 0 }, rateLimits: [] } }))
 }
 
-const TODOS = [
+const TODOS: { content: string; status: 'pending' | 'completed' | 'in_progress'; activeForm: string }[] = [
   { content: 'Plan the form', status: 'completed', activeForm: 'Planning the form' },
   { content: 'Write the fields', status: 'completed', activeForm: 'Writing the fields' },
   { content: 'Validate input', status: 'completed', activeForm: 'Validating input' },
@@ -367,7 +367,7 @@ for (const surface of SURFACES) {
     ui = await $.ui.mount({ ...BAND, surface })
     parts = await texts()
     expect(parts.map(t => t.text)).toEqual(['agents', '● 0/4 running', '✓ 1 done', '✗ 0', '● ok', '41k tok'])
-    expect(parts[2].props.color).toBe('success')
+    expect(parts[2]!.props.color).toBe('success')
     await ui.unmount()
   })
 }
@@ -436,7 +436,7 @@ test('the team view is a list of top-level lanes one row apart; each lane is a t
   const textOf = (n: N): string =>
     all(n).map(c => (c.type === 'Button' ? String(c.props.label) : c.type === 'Text' ? ((c.children ?? c.props.children ?? []) as unknown[]).join('') : '')).join('')
   // The command picks the team view and merges $.agent.list(), so the teammate appears
-  expect((await $.command.run({ command: 'lk-agents', args: 'team' })).text).toBe('Agent map: team view')
+  expect((await $.command.run({ command: 'lk-agents', args: 'team', ...RUN })).text).toBe('Agent map: team view')
   for (const surface of SURFACES) {
     const ui = await $.ui.mount({ ...PANE, surface })
     const [, body] = kids((await ui.drawn()) as N)

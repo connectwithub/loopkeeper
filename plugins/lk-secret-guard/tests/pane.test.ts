@@ -6,14 +6,12 @@ import type { Engine } from 'claude-code/testing'
 
 import { TONES, pillSvg } from '../hooks/kit'
 import type { Tone } from '../hooks/kit'
-import { BAND, FAKE, PANE, bandSeen, projectConfig, walk, world } from './world'
+import { BAND, FAKE, PANE, bandSeen, cmd, projectConfig, walk, world, write } from './world'
 
 type Node = { type: string; props: Record<string, unknown>; children: unknown[] }
 
 const SURFACES = ['terminal', 'desktop'] as const
 const CONFIG = projectConfig({ deny: ['Zorblax', 'Quuxcorp'], warn: ['Flimflam'], disabledKinds: ['jwt'] })
-
-const write = (content: string, file_path = 'src/x.ts') => ({ tool: 'Write', file_path, content })
 
 /** A deny word blocked in README.md, a generic secret allowed once, then an AWS key blocked for agent-7. */
 async function fill($: Engine) {
@@ -92,7 +90,7 @@ test('the pane is a page: hero, tiles, status, each section and the buttons one 
     // hero, tiles, status, Recent, Rules, Config, buttons
     expect(blocks).toHaveLength(7)
     for (const section of blocks.slice(3, 6)) expect(section.props).toEqual({ flexDirection: 'column' })
-    expect(blocks[6].props).toMatchObject({ flexDirection: 'row', flexWrap: 'wrap', columnGap: 2, rowGap: 1 })
+    expect(blocks[6]!.props).toMatchObject({ flexDirection: 'row', flexWrap: 'wrap', columnGap: 2, rowGap: 1 })
     await ui.unmount()
   }
 })
@@ -107,7 +105,7 @@ test('with nothing blocked the hero says so, and turns red when the guard is off
     expect(await ui.find({ type: 'Text', text: 'No decisions yet this session' })).toBeDefined()
     await ui.unmount()
   }
-  await $.command.run({ command: 'lk-secrets', args: 'off' })
+  await $.command.run(cmd('lk-secrets', 'off'))
   for (const surface of SURFACES) {
     const ui = await $.ui.mount({ ...PANE, surface } as never)
     expect(((await ui.find({ type: 'Text', text: 'Nothing blocked yet' })) as Node | undefined)?.props.color).toBe(TONES.danger.fg)
@@ -131,7 +129,7 @@ test('the band is one kit line on both surfaces and stacks Claude Code content u
     expect(JSON.stringify(await ui.drawn())).not.toMatch(/dimColor|backgroundColor|"(yellow|white|gray|grey|black|subtle)"/)
     await ui.unmount()
   }
-  await $.command.run({ command: 'lk-secrets', args: 'off' })
+  await $.command.run(cmd('lk-secrets', 'off'))
   for (const surface of SURFACES) {
     const ui = await $.ui.mount({ ...BAND, surface } as never)
     // off is urgent: the danger chip, then how to resume in the default text color

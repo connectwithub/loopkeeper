@@ -6,10 +6,10 @@
 import { expect, test } from 'claude-code/testing'
 import type { Engine } from 'claude-code/testing'
 
-import { TONES } from '../hooks/lib/kit.ts'
-import { render } from './render.ts'
-import { CWD, start, world } from './world.ts'
-import type { World } from './world.ts'
+import { TONES } from '../hooks/lib/kit'
+import { RUN, render } from './render'
+import { CWD, start, world } from './world'
+import type { World } from './world'
 
 const TOOL = 'mcp__loopkeeper__set_stage'
 const SURFACES = ['terminal', 'desktop'] as const
@@ -83,7 +83,7 @@ function hubWorld(on: any, opts: Parameters<typeof world>[1] = {}, listed: reado
 }
 
 const cmd = async ($: Engine, args: string, command = 'lk'): Promise<string> =>
-  String(((await $.command.run({ command, args })) as { text?: string })?.text ?? '')
+  String(((await $.command.run({ ...RUN, command, args })) as { text?: string })?.text ?? '')
 
 test('/lk and /loopkeeper open the hub (rows about 16, focus, Escape); /lk stage opens the Stage pane', async ($, on) => {
   const { w, opened } = hubWorld(on)
@@ -242,7 +242,7 @@ for (const surface of SURFACES) {
     const items = nav.children as Node[]
     expect(items.map(n => n.type)).toEqual(['Button', 'Text', 'Button', 'Button', 'Button', 'Button', 'Button'])
     expect(textIn(items[1])).toBe('Stage')
-    expect(items[1].props).toMatchObject({ bold: true, color: TONES.accent.fg })
+    expect(items[1]!.props).toMatchObject({ bold: true, color: TONES.accent.fg })
     expect(items.filter(n => n.type === 'Button').map(n => n.props?.hotkey)).toEqual(['0', '2', '3', '4', '5', '6'])
     expect(items.filter(n => n.type === 'Button').map(n => n.props?.label)).toEqual(['Hub', 'Gates', 'Files', 'Routes', 'Reviews', 'Decisions'])
     if (surface === 'terminal') expect(render(await ui.drawn(), 100).split('\n')[0]).toBe('0: Hub  Stage  2: Gates  3: Files  4: Routes  5: Reviews  6: Decisions')
@@ -293,8 +293,8 @@ for (const surface of SURFACES) {
       const at = PANELS.map(p => text.indexOf(p.hotkey + ': ' + p.label))
       expect(at.every(i => i >= 0)).toBe(true)
       expect([...at].sort((a, b) => a - b)).toEqual(at)
-      expect(text.indexOf('PANELS')).toBeLessThan(at[0])
-      expect(text.indexOf('OTHER MODS')).toBeGreaterThan(at[5])
+      expect(text.indexOf('PANELS')).toBeLessThan(at[0]!)
+      expect(text.indexOf('OTHER MODS')).toBeGreaterThan(at[5]!)
     }
     // each digit's Button closes the hub and opens its pane with the focus
     for (const p of PANELS) {

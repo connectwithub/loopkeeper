@@ -25,7 +25,7 @@ const BAND = {
   component: 'AbovePrompt',
   requestId: 'band',
   viewport: { columns: 120, rows: 40 },
-  props: { hasSurvey: false, isWorking: false, maxRows: 3, bodyColumns: 118, scroll: { offset: 0, bodyRows: 3 }, view: {} },
+  props: { hasSurvey: false, isCollapsed: false, isWorking: false, maxRows: 3, bodyColumns: 118, scroll: { offset: 0, bodyRows: 3 }, view: {} },
 } as const
 
 const PANE = {
@@ -302,7 +302,7 @@ test('the pane is a page: the tiles, one tight block per section and the buttons
     expect(root.props).toMatchObject({ flexDirection: 'column', rowGap: 1 })
     const blocks = root.children as Node[]
     expect(blocks).toHaveLength(7)
-    expect(blocks[0].props).toMatchObject({ flexDirection: 'row', flexWrap: 'wrap', rowGap: 1 })
+    expect(blocks[0]?.props).toMatchObject({ flexDirection: 'row', flexWrap: 'wrap', rowGap: 1 })
     // each section is a separate child of the page, its header and rows tight together
     const sections = blocks.slice(1, 6)
     expect(sections.map(b => textOf(b.children[0]))).toEqual([
@@ -318,7 +318,7 @@ test('the pane is a page: the tiles, one tight block per section and the buttons
       expect(b.children.length).toBeGreaterThan(1)
     }
     expect(textOf(sections[2])).toContain('opus')
-    expect(blocks[6].props).toMatchObject({ flexDirection: 'row', flexWrap: 'wrap', columnGap: 2, rowGap: 1 })
+    expect(blocks[6]?.props).toMatchObject({ flexDirection: 'row', flexWrap: 'wrap', columnGap: 2, rowGap: 1 })
     await ui.unmount()
   }
 })

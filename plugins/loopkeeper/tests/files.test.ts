@@ -25,13 +25,13 @@ import {
   TOUCHED_CAP,
   touchedRows,
   treeRows,
-} from '../hooks/lib/filesModel.ts'
-import { dirKey, FILES_KEYS, TREE_SVG_CAP } from '../hooks/lib/filesPane.ts'
-import { TONE_HEX, TONES, pillSvg } from '../hooks/lib/kit.ts'
-import type { PillTone } from '../hooks/lib/kit.ts'
-import { noteBashWrites } from '../hooks/lib/gateRules.ts'
-import { BAND, bash, CWD, HOME, lk, start, texts, world } from './world.ts'
-import { render } from './render.ts'
+} from '../hooks/lib/filesModel'
+import { dirKey, FILES_KEYS, TREE_SVG_CAP } from '../hooks/lib/filesPane'
+import { TONE_HEX, TONES, pillSvg } from '../hooks/lib/kit'
+import type { PillTone } from '../hooks/lib/kit'
+import { noteBashWrites } from '../hooks/lib/gateRules'
+import { BAND, bash, CWD, HOME, lk, start, texts, world } from './world'
+import { render } from './render'
 
 const SURFACES = ['terminal', 'desktop'] as const
 // 9 Oct 2026, noon UTC: the 9th in any time zone from UTC-11 to UTC+11
@@ -838,7 +838,7 @@ for (const surface of SURFACES) {
     const items = nav.children as Drawn[]
     expect(items.map(n => n.type)).toEqual(['Button', 'Button', 'Button', 'Text', 'Button', 'Button', 'Button'])
     expect(textOf(items[3])).toBe('Files')
-    expect(items[3].props).toMatchObject({ bold: true, color: TONES.accent.fg })
+    expect(items[3]!.props).toMatchObject({ bold: true, color: TONES.accent.fg })
     const buttons = items.filter(n => n.type === 'Button')
     expect(buttons.map(n => n.props?.hotkey)).toEqual(['0', '1', '2', '4', '5', '6'])
     expect(buttons.map(n => n.props?.label)).toEqual(['Hub', 'Stage', 'Gates', 'Routes', 'Reviews', 'Decisions'])

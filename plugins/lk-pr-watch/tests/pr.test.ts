@@ -69,7 +69,7 @@ test('parseGraphql buckets checks and keeps the latest run per name', () => {
   expect(latestPerName([old, rerun]).length).toBe(1)
   // a queued re-run (no start time yet) counts as the latest
   const queued = checkRun({ name: 'test', status: 'QUEUED', conclusion: null, startedAt: null })
-  expect(snapOf(graphql({ contexts: [old, queued] })).checks[0].bucket).toBe('pending')
+  expect(snapOf(graphql({ contexts: [old, queued] })).checks[0]!.bucket).toBe('pending')
 
   // commit statuses and the other conclusions
   const more = snapOf(
@@ -87,7 +87,7 @@ test('parseGraphql buckets checks and keeps the latest run per name', () => {
   expect(more.checks.map(c => c.bucket)).toEqual(['pass', 'pending', 'fail', 'skipping', 'cancel', 'fail'])
 
   // control characters from GitHub never reach the terminal
-  expect(snapOf(graphql({ contexts: [pass('ci\x1b[31m\n')] })).checks[0].name).toBe('ci[31m')
+  expect(snapOf(graphql({ contexts: [pass('ci\x1b[31m\n')] })).checks[0]!.name).toBe('ci[31m')
 })
 
 test('parseGraphql reports errors instead of throwing', () => {
@@ -251,7 +251,7 @@ test('links and durations', () => {
   expect(linkable('http://ci.example.test/1')).toBe(false)
   expect(linkable('')).toBe(false)
   const s = snapOf(MIXED)
-  expect(durationOf(s.checks[0], 0)).toBe('1m 23s')
-  expect(durationOf(s.checks[4], Date.parse('2026-10-09T10:00:45Z'))).toBe('45s')
-  expect(durationOf({ ...s.checks[0], startedAt: '' }, 0)).toBe('')
+  expect(durationOf(s.checks[0]!, 0)).toBe('1m 23s')
+  expect(durationOf(s.checks[4]!, Date.parse('2026-10-09T10:00:45Z'))).toBe('45s')
+  expect(durationOf({ ...s.checks[0]!, startedAt: '' }, 0)).toBe('')
 })

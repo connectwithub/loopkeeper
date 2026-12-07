@@ -71,6 +71,12 @@ export const pending = (name: string) => checkRun({ name, status: 'IN_PROGRESS',
 /** Five checks: three passed, one failed, one running. */
 export const MIXED = graphql({ contexts: [pass('build'), pass('lint'), pass('types'), fail('test'), pending('e2e')], reviewDecision: 'CHANGES_REQUESTED' })
 
+/** What 2.1.325 types a `$.command.run` input as whole: where the command came from and how it presents. */
+export const RUN = { origin: { kind: 'composer' }, presentation: { isFullscreen: false, columns: 120 } } as const
+
+/** What it types a `$.prompt.submit` input as whole: a plugin's own submission, not waited on. */
+export const SUBMIT = { wait: false, origin: { kind: 'plugin', name: 'lk-pr-watch' } } as const
+
 // ---------- reading a drawn band ----------
 
 type Drawn = { type: string; props: Record<string, unknown>; children: unknown[] }

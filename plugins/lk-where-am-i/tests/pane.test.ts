@@ -6,15 +6,18 @@ import type { Engine } from 'claude-code/testing'
 import { TONES } from '../hooks/kit'
 
 type Node = { type: string; props: Record<string, unknown>; children: unknown[] }
-type Run = { exitCode: number; stdout: string; stderr: string }
+type Run = { exitCode: number; stdout: string; stderr: string; isStdoutTruncated: boolean; isStderrTruncated: boolean }
 
 const SURFACES = ['terminal', 'desktop'] as const
 const NOW = Date.parse('2026-10-09T12:00:00Z')
 const MIN = 60_000
 const COMMIT_AT = Math.floor(NOW / 1000) - 14 * 60
 
-const ok = (stdout: string): Run => ({ exitCode: 0, stdout, stderr: '' })
-const fail = (): Run => ({ exitCode: 128, stdout: '', stderr: 'fatal' })
+/** What the engine stamps on a `command.run`: the composer's Enter, on the main screen. */
+const RUN = { origin: { kind: 'composer' }, presentation: { isFullscreen: false, columns: 120 } } as const
+
+const ok = (stdout: string): Run => ({ exitCode: 0, stdout, stderr: '', isStdoutTruncated: false, isStderrTruncated: false })
+const fail = (): Run => ({ exitCode: 128, stdout: '', stderr: 'fatal', isStdoutTruncated: false, isStderrTruncated: false })
 
 // The linked worktree "feat-x" of "acme-repo", as in tests/register.test.ts.
 const GIT: Record<string, Run> = {
@@ -46,7 +49,7 @@ const BAND = {
   component: 'AbovePrompt',
   requestId: 'band',
   viewport: { columns: 140, rows: 40 },
-  props: { hasSurvey: false, isWorking: false, maxRows: 3, bodyColumns: 138, scroll: { offset: 0, bodyRows: 3 }, view: {} },
+  props: { hasSurvey: false, isCollapsed: false, isWorking: false, maxRows: 3, bodyColumns: 138, scroll: { offset: 0, bodyRows: 3 }, view: {} },
 } as const
 
 const PANE = {
@@ -65,13 +68,13 @@ function world(on: On) {
     return { value: GIT[argv.slice(1).join(' ')] ?? fail() }
   })
   on('session.cwd', () => ({ value: '/work/wt/feat-x' }))
-  on('session.usage', () => ({ value: { context: { window: 200_000 }, rateLimits: [] } }))
+  on('session.usage', () => ({ value: { startedAt: NOW, context: { window: 200_000 }, rateLimits: [] } }))
   on('store.get', () => ({ value: undefined }))
   on('store.set', () => ({ value: undefined }))
   on('env.get', ($, e) => ({ value: e.name === 'HOME' ? '/home/tester' : undefined }))
   on('fs.exists', () => ({ value: false }))
   on('fs.read', () => ({ value: '{}' }))
-  on('command.register', () => ({ value: undefined }))
+  on('command.register', ($, e) => ({ value: { command: e.name } }))
   on('ui.toast', () => ({ value: undefined }))
   on('ui.open', () => ({ value: { isPlaced: true } }))
   on('ui.close', ($, e) => {
@@ -91,7 +94,7 @@ function world(on: On) {
 /** Session start, one main-loop request, two usage windows and a cost, then 19 minutes. */
 async function fill($: Engine, w: ReturnType<typeof world>) {
   await $.session.start({ surface: 'terminal', isInteractive: true, cwd: '/work/wt/feat-x' })
-  await $.command.run({ command: 'lk-where', args: 'refresh' })
+  await $.command.run({ command: 'lk-where', args: 'refresh', ...RUN })
   const stream = $.turn.step({ turnId: 't', index: 0, model: 'claude-test', messageCount: 1 })
   let s = await stream.next()
   while (s.done !== true) s = await stream.next()
@@ -171,7 +174,7 @@ test('the pane is a page: hero, tiles, each section and the buttons one row apar
     // hero, tiles, Location, Usage, Prompt cache, Worktrees, buttons
     expect(blocks).toHaveLength(7)
     for (const section of blocks.slice(2, 6)) expect(section.props).toEqual({ flexDirection: 'column' })
-    expect(blocks[6].props).toMatchObject({ flexDirection: 'row', flexWrap: 'wrap', columnGap: 2, rowGap: 1 })
+    expect(blocks[6]?.props).toMatchObject({ flexDirection: 'row', flexWrap: 'wrap', columnGap: 2, rowGap: 1 })
     await ui.unmount()
   }
 })

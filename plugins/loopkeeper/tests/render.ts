@@ -74,7 +74,7 @@ function lay(n: N, width: number | null): string[] {
   if (!border) return lines.map(l => l.trimEnd())
   const [tl, tr, bl, br, h, v] = FRAMES[p.borderStyle as string]!
   const span = boxW - 2
-  return [tl + h.repeat(span) + tr, ...lines.map(l => v + l + v), bl + h.repeat(span) + br]
+  return [tl + h!.repeat(span) + tr, ...lines.map(l => v + l + v), bl + h!.repeat(span) + br]
 }
 
 function column(kids: N[], inner: number | null, p: N): string[] {
@@ -175,3 +175,6 @@ function rowGroup(kids: N[], nat: number[], idx: number[], inner: number | null,
 export function render(tree: unknown, width: number): string {
   return lay(tree as N, width).join('\n')
 }
+
+/** What 2.1.325 types a `$.command.run` input as whole: where the command came from and how it presents. */
+export const RUN = { origin: { kind: 'composer' }, presentation: { isFullscreen: false, columns: 120 } } as const

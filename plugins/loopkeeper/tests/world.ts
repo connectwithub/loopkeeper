@@ -328,7 +328,7 @@ export const start = async ($: any) => $.session.start({ cwd: CWD, surface: 'ter
 
 /** Run /lk with these arguments; resolves to the text that came back. */
 export const lk = async ($: any, args: string, command = 'lk'): Promise<string> => {
-  const r: any = await $.command.run({ command, args })
+  const r: any = await $.command.run({ command, args, ...RUN })
   return String(r?.text ?? '')
 }
 
@@ -336,13 +336,16 @@ export const lk = async ($: any, args: string, command = 'lk'): Promise<string> 
 export const tool = async ($: any, name: string, input: Record<string, unknown>): Promise<any> =>
   $.tool.call({ tool: `mcp__loopkeeper__${name}`, ...input })
 
+/** What 2.1.325 types a `$.command.run` input as whole besides command and args: where it came from and how it presents. */
+export const RUN = { origin: { kind: 'composer' }, presentation: { isFullscreen: false, columns: 120 } } as const
+
 export const BAND = {
   plugin: 'loopkeeper',
   component: 'AbovePrompt',
   requestId: 'AbovePrompt',
   surface: 'terminal',
   viewport: { columns: 120, rows: 40 },
-  props: { hasSurvey: false, isWorking: false, maxRows: 8, bodyColumns: 100, scroll: { offset: 0, bodyRows: 8 }, view: {} },
+  props: { hasSurvey: false, isWorking: false, isCollapsed: false, maxRows: 8, bodyColumns: 100, scroll: { offset: 0, bodyRows: 8 }, view: {} },
 } as const
 
 /** Every Text string of a drawn element, depth first, in drawing order. */

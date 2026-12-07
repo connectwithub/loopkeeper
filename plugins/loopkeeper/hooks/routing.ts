@@ -9,14 +9,14 @@ import { atom, read, update } from 'claude-code'
 import type { EngineInterface, On } from 'claude-code'
 
 import type { LkNext, LkRole, LkRouteDecision, LkRoutingConfig } from '../types/index.d.ts'
-import { decide, explain } from './lib/classify.ts'
-import type { SpawnDecision } from './lib/classify.ts'
-import { TONES, makeKit } from './lib/kit.ts'
-import type { Elements, Tone } from './lib/kit.ts'
-import { rulesText, withRules } from './lib/loopRules.ts'
-import { DISABLE_ENV, PLUGIN, joinText, projectConfigPath, storeKey, subOf, userConfigPath } from './lib/names.ts'
-import { HUB_ID, HUB_ROWS, PANES } from './lib/panes.ts'
-import { ROLES, buildConfig, isModelName, isRole, resolveModel, routingLayer, sane } from './lib/routingConfig.ts'
+import { decide, explain } from './lib/classify'
+import type { SpawnDecision } from './lib/classify'
+import { TONES, makeKit } from './lib/kit'
+import type { Elements, Tone } from './lib/kit'
+import { rulesText, withRules } from './lib/loopRules'
+import { DISABLE_ENV, PLUGIN, joinText, projectConfigPath, storeKey, subOf, userConfigPath } from './lib/names'
+import { HUB_ID, HUB_ROWS, PANES } from './lib/panes'
+import { ROLES, buildConfig, isModelName, isRole, resolveModel, routingLayer, sane } from './lib/routingConfig'
 import {
   DISABLED_NOTE,
   USAGE,
@@ -30,9 +30,9 @@ import {
   statusText,
   tableRow,
   tableRows,
-} from './lib/routingFormat.ts'
-import { DEFAULT_LIMITS, killSwitchOn } from './lib/stageModel.ts'
-import type { Approval, Limits } from './lib/stageModel.ts'
+} from './lib/routingFormat'
+import { DEFAULT_LIMITS, killSwitchOn } from './lib/stageModel'
+import type { Approval, Limits } from './lib/stageModel'
 
 const PANE_ID = 'loopkeeper-routes'
 const KEEP_DECISIONS = 50
@@ -235,7 +235,7 @@ function bandWordOf(rest: string[]): string | null {
   return words.find(w => w === 'on' || w === 'off') ?? ''
 }
 
-async function lk($: EngineInterface, e: { args?: unknown }, next: LkNext): Promise<{ text?: string } | undefined> {
+async function lk($: EngineInterface, e: { args?: unknown }, next: LkNext): Promise<{ text?: string }> {
   const { sub, rest, text } = subOf(e?.args)
   if (sub === 'status' || sub === 'reload' || sub === 'band' || sub === 'on' || sub === 'off') {
     const r = await next(e)
@@ -578,7 +578,7 @@ export function wireRouting(on: On): void {
       const row = k.row({
         key: 'hub-routes',
         left: [
-          els.Button({
+          els.Button!({
             key: 'panel-routes',
             label: 'Routes',
             hotkey: '4',
@@ -615,6 +615,6 @@ export function wireRouting(on: On): void {
     const line = k.line('routing', band.chips, band.right)
     const theirs = await next(e)
     if (theirs === null || theirs === undefined) return line as never
-    return els.Box({ flexDirection: 'column', children: [line, theirs] }) as never
+    return els.Box!({ flexDirection: 'column', children: [line, theirs] }) as never
   })
 }

@@ -14,12 +14,12 @@
 // file that holds the hook and reads atoms only from consts of that file, so the engine side (the
 // turn hooks, the model call, the store reads and writes, Record and Skip) is in decisions.ts.
 
-import { parseConfigText } from './config.ts'
-import { normalizeTags, oneLine } from './decisionFormats.ts'
-import type { Entry, Kind, Proposed, WatchConfig } from './decisionFormats.ts'
-import { TONES } from './kit.ts'
-import type { Kit } from './kit.ts'
-import { storeKey } from './names.ts'
+import { parseConfigText } from './config'
+import { normalizeTags, oneLine } from './decisionFormats'
+import type { Entry, Kind, Proposed, WatchConfig } from './decisionFormats'
+import { TONES } from './kit'
+import type { Kit } from './kit'
+import { storeKey } from './names'
 
 /** The watch is off until a config file or /lk-decide watch on turns it on (ADR 0006). */
 export const WATCH_DEFAULTS: WatchConfig = { watch: false, watchModel: 'haiku', watchMaxPerHour: 20, watchMinChars: 200 }

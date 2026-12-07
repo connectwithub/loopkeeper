@@ -27,16 +27,16 @@ import {
   setActivity,
   toListing,
   touchedCount,
-} from './lib/filesModel.ts'
-import type { FilesState } from './lib/filesModel.ts'
-import { FILES_PANE, filesTree } from './lib/filesPane.ts'
-import type { FilesActions } from './lib/filesPane.ts'
-import { editPath, normalizePath } from './lib/gateRules.ts'
-import { TONES, makeKit } from './lib/kit.ts'
-import type { Elements } from './lib/kit.ts'
-import { CMD, DISABLE_ENV, PLUGIN, joinText, subOf } from './lib/names.ts'
-import { HUB_ID, HUB_ROWS, PANES } from './lib/panes.ts'
-import { killSwitchOn } from './lib/stageModel.ts'
+} from './lib/filesModel'
+import type { FilesState } from './lib/filesModel'
+import { FILES_PANE, filesTree } from './lib/filesPane'
+import type { FilesActions } from './lib/filesPane'
+import { editPath, normalizePath } from './lib/gateRules'
+import { TONES, makeKit } from './lib/kit'
+import type { Elements } from './lib/kit'
+import { CMD, DISABLE_ENV, PLUGIN, joinText, subOf } from './lib/names'
+import { HUB_ID, HUB_ROWS, PANES } from './lib/panes'
+import { killSwitchOn } from './lib/stageModel'
 
 // As change-control watched them. Claude Code 2.1.294 lists no Glob, Grep, NotebookRead or MultiEdit among its built-in
 // tools (the typed matcher refuses those names), so the matchers are patterns: where the tools exist they are watched.
@@ -538,7 +538,7 @@ export function wireFiles(on: On): void {
       const row = kit.row({
         key: 'hub-files',
         left: [
-          ui.Button({
+          ui.Button!({
             key: 'panel-files',
             label: 'Files',
             hotkey: '3',

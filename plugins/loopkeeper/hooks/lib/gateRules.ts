@@ -1,9 +1,9 @@
 // gateRules.ts: the gates' pure rules. Nothing here takes `$`; hooks/gates.ts does the I/O.
 // Ported from change-control's rules.ts; the scope-guard part below keeps its MIT notice.
 
-import { defaultConfig } from './config.ts'
-import { DISABLE_ENV, PLUGIN } from './names.ts'
-import { at } from './shell.ts'
+import { defaultConfig } from './config'
+import { DISABLE_ENV, PLUGIN } from './names'
+import { at } from './shell'
 import type { LkGateConfig, LkGateRequest, LkProtectedRule, LkTouchEntry } from '../../types/index.d.ts'
 
 export const MOD = PLUGIN

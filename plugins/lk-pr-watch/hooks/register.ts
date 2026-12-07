@@ -162,7 +162,7 @@ async function upsert($: Api, ref: PrRef, source: Watched['source']): Promise<bo
     if (at < 0) {
       added = true
       out = [...out, newWatched(ref, source)]
-    } else if (source === 'branch' && out[at].source !== 'branch') {
+    } else if (source === 'branch' && out[at]?.source !== 'branch') {
       out = out.map((p, i) => (i === at ? { ...p, source: 'branch' as const } : p))
     }
     return out

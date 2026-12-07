@@ -3,8 +3,8 @@
 // (ADR 0004), one question for `git push origin main`, fail-closed and the kill switch, and the rules block.
 import { expect, test } from 'claude-code/testing'
 
-import { TONES } from '../hooks/lib/kit.ts'
-import { bandLineOf, bash, edit, linePlain, lk, startTurn, world } from './world.ts'
+import { TONES } from '../hooks/lib/kit'
+import { bandLineOf, bash, edit, linePlain, lk, startTurn, world } from './world'
 
 const ASK = (n: number) => `loopkeeper: this turn already touched ${n} files. Allow more?`
 const files = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, i) => `/work/project/src/f${from + i}.ts`)
@@ -128,6 +128,6 @@ test('the changeControl rules block names the limit in force, the base and the p
   expect(block?.text).toContain('At most 10 distinct files')
   expect(block?.text).toContain("an approved plan's file budget (its planned files plus 10) raises it")
   await lk($, 'gates off')
-  const after = (await $.prompt.context({ blocks: [] } as never)) as { blocks: Array<{ name: string }> }
+  const after = await $.prompt.context({ blocks: [] } as never)
   expect(after.blocks.some(b => b.name === 'changeControl')).toBe(false)
 })

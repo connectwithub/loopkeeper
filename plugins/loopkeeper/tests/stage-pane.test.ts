@@ -5,8 +5,8 @@
 import { expect, test } from 'claude-code/testing'
 import type { Engine } from 'claude-code/testing'
 
-import { TONES } from '../hooks/lib/kit.ts'
-import { CWD, start, world } from './world.ts'
+import { TONES } from '../hooks/lib/kit'
+import { CWD, start, world, RUN } from './world'
 
 const TOOL = 'mcp__loopkeeper__set_stage'
 const SURFACES = ['terminal', 'desktop'] as const
@@ -23,7 +23,7 @@ const BAND = {
   plugin: 'loopkeeper',
   component: 'AbovePrompt',
   viewport: { columns: 140, rows: 40 },
-  props: { hasSurvey: false, isWorking: false, maxRows: 10, bodyColumns: 140, scroll: { offset: 0, bodyRows: 10 }, view: {} },
+  props: { hasSurvey: false, isWorking: false, isCollapsed: false, maxRows: 10, bodyColumns: 140, scroll: { offset: 0, bodyRows: 10 }, view: {} },
 } as const
 
 type Node = { type?: string; props?: Record<string, unknown>; children?: unknown[] }
@@ -34,11 +34,11 @@ async function atPlanGate($: Engine, on: any): Promise<void> {
   w.store.set('loopkeeper:stage:preset:' + CWD, 'gsd')
   await start($)
   await $.tool.call({ tool: TOOL, stage: 'plan', size: 'large', note: 'add the parser' } as never)
-  await $.command.run({ command: 'lk', args: 'validate-plan' })
+  await $.command.run({ command: 'lk', args: 'validate-plan', ...RUN })
 }
 
 async function status($: Engine): Promise<string> {
-  const out = (await $.command.run({ command: 'lk', args: 'status' })) as { text?: string }
+  const out = (await $.command.run({ command: 'lk', args: 'status', ...RUN })) as { text?: string }
   return out?.text ?? ''
 }
 
@@ -125,11 +125,11 @@ test('the band draws the same text on both surfaces and keeps what later mods dr
     expect(cur.props).toMatchObject({ color: TONES.info.fg, bold: true })
     // the band grammar: the label bold in the default color, the right side quiet
     const label = nodesIn(line).find(c => c.type === 'Text' && textIn(c) === 'stage ') as Node
-    expect(label.props.bold).toBe(true)
-    expect(label.props.color).toBeUndefined()
+    expect(label.props!.bold).toBe(true)
+    expect(label.props!.color).toBeUndefined()
     const right = nodesIn(line).find(c => c.type === 'Text' && textIn(c) === ' · in Validate plan <1m') as Node
-    expect(right.props.color).toBe(TONES.muted.fg)
-    expect(right.props.dimColor).toBeUndefined()
+    expect(right.props!.color).toBe(TONES.muted.fg)
+    expect(right.props!.dimColor).toBeUndefined()
     expect(await ui.find({ type: 'Text', text: 'drawn by Claude Code' })).toBeDefined()
     await ui.unmount()
   }

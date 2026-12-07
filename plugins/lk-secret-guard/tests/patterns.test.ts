@@ -19,9 +19,9 @@ test('each credential is reported once, with its kind and action', () => {
   expect(scanAll(FAKE.anthropic).map(f => f.id)).toEqual(['anthropic-key'])
   expect(scanAll(FAKE.openaiProj).map(f => f.id)).toEqual(['openai-key'])
   expect(scanAll(`apiKey: "${FAKE.openai}"`).map(f => f.id)).toEqual(['openai-key'])
-  expect(scanAll(FAKE.twilio)[0].action).toBe('warn')
-  expect(scanAll(FAKE.jwt)[0].action).toBe('warn')
-  expect(scanAll(FAKE.aws)[0].action).toBe('block')
+  expect(scanAll(FAKE.twilio)[0]!.action).toBe('warn')
+  expect(scanAll(FAKE.jwt)[0]!.action).toBe('warn')
+  expect(scanAll(FAKE.aws)[0]!.action).toBe('block')
 })
 
 test('block findings sort before warn findings', () => {

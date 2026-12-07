@@ -3,7 +3,7 @@ import { expect, mock, test } from 'claude-code/testing'
 import type { Engine, MockClock } from 'claude-code/testing'
 
 import { TONES } from '../hooks/kit'
-import { MIXED, PR_VIEW, bandSeen, fail, graphql, pass, pending } from './fixtures'
+import { MIXED, PR_VIEW, RUN, SUBMIT, bandSeen, fail, graphql, pass, pending } from './fixtures'
 import type { BandSeen } from './fixtures'
 
 type World = {
@@ -29,7 +29,7 @@ const BAND = {
   component: 'AbovePrompt',
   requestId: 'band',
   viewport: { columns: 120, rows: 40 },
-  props: { hasSurvey: false, isWorking: false, maxRows: 3, bodyColumns: 118, scroll: { offset: 0, bodyRows: 3 }, view: {} },
+  props: { hasSurvey: false, isCollapsed: false, isWorking: false, maxRows: 3, bodyColumns: 118, scroll: { offset: 0, bodyRows: 3 }, view: {} },
 } as const
 
 const PANE = {
@@ -81,7 +81,7 @@ function world(on: On, opts: { files?: Record<string, unknown>; noPr?: boolean }
     const k = [...w.files.keys()].find(k => e.path.endsWith(k))
     return { value: JSON.stringify(k ? w.files.get(k) : {}) }
   })
-  on('command.register', () => ({ value: undefined }))
+  on('command.register', ($, e) => ({ value: { command: e.name } }))
   on('ui.toast', ($, e) => {
     w.toasts.push(e.text)
     return { value: undefined }
@@ -154,18 +154,18 @@ test('a newly failed check toasts and appends one note; it is not repeated', asy
   const w = world(on)
   await start($, w)
   w.gql.set(42, graphql({ contexts: [pass('build'), fail('test')] }))
-  await $.command.run({ command: 'lk-prs', args: 'refresh' })
+  await $.command.run({ command: 'lk-prs', args: 'refresh', ...RUN })
   expect(w.toasts).toContain('PR #42: check "test" failed')
   expect(w.notes).toEqual([
     '[pr-watch: automated notice, not typed by the user] Check "test" failed on PR #42 (acme/widgets): https://github.com/acme/widgets/actions/runs/1/job/test',
   ])
   expect((await band($))?.tones[0]).toBe(TONES.danger.fg)
   // still failing on the next poll: no second note
-  await $.command.run({ command: 'lk-prs', args: 'refresh' })
+  await $.command.run({ command: 'lk-prs', args: 'refresh', ...RUN })
   expect(w.notes.length).toBe(1)
   // two more checks fail at once: one note each
   w.gql.set(42, graphql({ contexts: [fail('build'), fail('test'), fail('lint')] }))
-  await $.command.run({ command: 'lk-prs', args: 'refresh' })
+  await $.command.run({ command: 'lk-prs', args: 'refresh', ...RUN })
   expect(w.notes.length).toBe(3)
 })
 
@@ -173,15 +173,15 @@ test('failed to green, review changes and merged toast; notifyOn filters them', 
   const w = world(on, { files: { '/work/.claude/pr-watch.json': { notifyOn: ['green', 'merged'] } } })
   await start($, w)
   w.gql.set(42, graphql({ contexts: [pass('build'), fail('test')] }))
-  await $.command.run({ command: 'lk-prs', args: 'refresh' })
+  await $.command.run({ command: 'lk-prs', args: 'refresh', ...RUN })
   // "failed" is not in notifyOn: no toast, but the note still goes to Claude
   expect(w.toasts).toEqual([])
   expect(w.notes.length).toBe(1)
   w.gql.set(42, graphql({ contexts: [pass('build'), pass('test')], reviewDecision: 'CHANGES_REQUESTED' }))
-  await $.command.run({ command: 'lk-prs', args: 'refresh' })
+  await $.command.run({ command: 'lk-prs', args: 'refresh', ...RUN })
   expect(w.toasts).toEqual(['PR #42: all checks green'])
   w.gql.set(42, graphql({ contexts: [pass('build'), pass('test')], reviewDecision: 'APPROVED', state: 'MERGED' }))
-  await $.command.run({ command: 'lk-prs', args: 'refresh' })
+  await $.command.run({ command: 'lk-prs', args: 'refresh', ...RUN })
   expect(w.toasts).toEqual(['PR #42: all checks green', 'PR #42 merged'])
 })
 
@@ -189,7 +189,7 @@ test('review requested changes toasts under the default notifyOn', async ($, on)
   const w = world(on)
   await start($, w)
   w.gql.set(42, graphql({ contexts: [pass('build'), pending('test')], reviewDecision: 'CHANGES_REQUESTED' }))
-  await $.command.run({ command: 'lk-prs', args: 'refresh' })
+  await $.command.run({ command: 'lk-prs', args: 'refresh', ...RUN })
   expect(w.toasts).toEqual(['PR #42: review changes requested'])
   expect(w.notes).toEqual([])
 })
@@ -198,7 +198,7 @@ test('appendNoteOnFailure false sends no note', async ($, on) => {
   const w = world(on, { files: { '/home/tester/.claude/pr-watch.json': { appendNoteOnFailure: false } } })
   await start($, w)
   w.gql.set(42, graphql({ contexts: [pass('build'), fail('test')] }))
-  await $.command.run({ command: 'lk-prs', args: 'refresh' })
+  await $.command.run({ command: 'lk-prs', args: 'refresh', ...RUN })
   expect(w.toasts).toContain('PR #42: check "test" failed')
   expect(w.notes).toEqual([])
 })
@@ -207,16 +207,16 @@ test('a bare PR URL is consumed with { drop }; other prompts pass through', asyn
   const w = world(on, { noPr: true })
   w.gql.set(7, graphql({ number: 7, contexts: [pass('ci')], reviewDecision: 'APPROVED' }))
   await start($, w)
-  const r = await $.prompt.submit({ text: 'https://github.com/acme/widgets/pull/7' })
+  const r = await $.prompt.submit({ text: 'https://github.com/acme/widgets/pull/7', ...SUBMIT })
   expect(r).toEqual({ drop: 'pr-watch: watching acme/widgets#7' })
   await w.clock.settle()
   expect((await band($))?.text).toBe('PR #7  ● checks 1/1 ✓  ● approved  ● mergeable')
   // pasting it again is not a second watch
-  expect(await $.prompt.submit({ text: ' https://github.com/acme/widgets/pull/7 ' })).toEqual({ drop: 'pr-watch: already watching acme/widgets#7' })
+  expect(await $.prompt.submit({ text: ' https://github.com/acme/widgets/pull/7 ', ...SUBMIT })).toEqual({ drop: 'pr-watch: already watching acme/widgets#7' })
   // a prompt that mentions a URL among words is the user's
-  const passed = await $.prompt.submit({ text: 'review https://github.com/acme/widgets/pull/7 please' })
+  const passed = await $.prompt.submit({ text: 'review https://github.com/acme/widgets/pull/7 please', ...SUBMIT })
   expect(passed).toEqual({ text: 'review https://github.com/acme/widgets/pull/7 please' })
-  expect(await $.prompt.submit({ text: 'hello' })).toEqual({ text: 'hello' })
+  expect(await $.prompt.submit({ text: 'hello', ...SUBMIT })).toEqual({ text: 'hello' })
 })
 
 test('git push finds the PR and turns on the hot cadence while a check is pending', async ($, on) => {
@@ -271,11 +271,11 @@ test('/lk-prs add, rm, band and text', async ($, on) => {
   w.gql.set(9, graphql({ number: 9, contexts: [fail('lint')] }))
   w.gql.set(5, graphql({ number: 5 }))
   await start($, w)
-  expect((await $.command.run({ command: 'lk-prs', args: 'add 9' })).text).toBe(
+  expect((await $.command.run({ command: 'lk-prs', args: 'add 9', ...RUN })).text).toBe(
     'Watching acme/widgets#9: PR #9 ● checks 0/1 ✓ 1 ✗ · review: review required · mergeable',
   )
   expect(w.argvs.some(a => a.join(' ').startsWith('gh pr view 9 --json'))).toBe(true)
-  expect((await $.command.run({ command: 'lk-prs', args: 'add https://github.com/acme/widgets/pull/5' })).text).toContain('Watching acme/widgets#5')
+  expect((await $.command.run({ command: 'lk-prs', args: 'add https://github.com/acme/widgets/pull/5', ...RUN })).text).toContain('Watching acme/widgets#5')
   // a failed check makes the band urgent: the right side is drawn in the default text color
   expect(await band($)).toEqual({
     text: 'PR #9  ● checks 0/1 ✓ 1 ✗  ● review required  ● mergeable',
@@ -283,24 +283,24 @@ test('/lk-prs add, rm, band and text', async ($, on) => {
     right: '+1 more',
     rightColor: undefined,
   })
-  const text = String((await $.command.run({ command: 'lk-prs', args: 'text' })).text)
+  const text = String((await $.command.run({ command: 'lk-prs', args: 'text', ...RUN })).text)
   expect(text).toContain('acme/widgets#9 https://github.com/acme/widgets/pull/9')
   expect(text).toContain('✗ lint fail 1m 23s https://github.com/acme/widgets/actions/runs/1/job/lint')
-  expect((await $.command.run({ command: 'lk-prs', args: 'rm 9' })).text).toBe('Stopped watching acme/widgets#9.')
-  expect((await $.command.run({ command: 'lk-prs', args: 'rm 9' })).text).toContain('no watched PR matches')
-  expect((await $.command.run({ command: 'lk-prs', args: 'band off' })).text).toBe('PR band hidden.')
+  expect((await $.command.run({ command: 'lk-prs', args: 'rm 9', ...RUN })).text).toBe('Stopped watching acme/widgets#9.')
+  expect((await $.command.run({ command: 'lk-prs', args: 'rm 9', ...RUN })).text).toContain('no watched PR matches')
+  expect((await $.command.run({ command: 'lk-prs', args: 'band off', ...RUN })).text).toBe('PR band hidden.')
   expect(w.saved.get('band')).toBe(false)
   expect(await band($)).toBeUndefined()
-  await $.command.run({ command: 'lk-prs', args: 'band on' })
+  await $.command.run({ command: 'lk-prs', args: 'band on', ...RUN })
   expect((await band($))?.text).toContain('PR #5')
-  expect((await $.command.run({ command: 'lk-prs', args: 'wat' })).text).toContain('Usage: /lk-prs')
+  expect((await $.command.run({ command: 'lk-prs', args: 'wat', ...RUN })).text).toContain('Usage: /lk-prs')
 })
 
 test('the pane lists checks with links and its buttons work', async ($, on) => {
   const w = world(on)
   w.gql.set(42, MIXED)
   await start($, w)
-  await $.command.run({ command: 'lk-prs', args: '' })
+  await $.command.run({ command: 'lk-prs', args: '', ...RUN })
   expect(w.opened).toEqual(['pr-watch'])
   const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
   expect(await ui.find({ type: 'Text', text: '#42 Add the widget cache' })).toBeDefined()
@@ -333,7 +333,7 @@ test('a gh failure is shown, never thrown', async ($, on) => {
   await start($, w)
   // the failure chip in danger and gh's error on the right side, in the default text color (urgent)
   expect(await band($)).toEqual({ text: 'PR #42  ● gh failed', tones: [TONES.danger.fg], right: 'HTTP 404', rightColor: undefined })
-  expect(String((await $.command.run({ command: 'lk-prs', args: 'text' })).text)).toContain('gh failed: HTTP 404')
+  expect(String((await $.command.run({ command: 'lk-prs', args: 'text', ...RUN })).text)).toContain('gh failed: HTTP 404')
 })
 
 test('/clear reloads config and finds the PR again', async ($, on) => {

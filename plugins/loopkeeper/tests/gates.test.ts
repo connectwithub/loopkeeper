@@ -3,8 +3,8 @@
 // the switches and config, the kill switch, fail-closed, and the changeControl rules block.
 import { expect, test } from 'claude-code/testing'
 
-import { GSD_STAGES } from '../hooks/lib/stageModel.ts'
-import { bash, CWD, edit, lk, PROJECT_CONFIG, projectGates, startTurn, USER_CONFIG, world } from './world.ts'
+import { GSD_STAGES } from '../hooks/lib/stageModel'
+import { bash, CWD, edit, lk, PROJECT_CONFIG, projectGates, startTurn, USER_CONFIG, world } from './world'
 
 const ASK_FILES = 'loopkeeper: this turn already touched 6 files. Allow more?'
 /** Many guarded calls per test; under a loaded parallel run the 5 s default is too tight. */

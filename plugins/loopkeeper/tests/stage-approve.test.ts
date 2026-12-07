@@ -5,10 +5,10 @@
 import { expect, test } from 'claude-code/testing'
 import type { Engine } from 'claude-code/testing'
 
-import { DEFAULT_STAGES, GSD_STAGES, gateAhead } from '../hooks/lib/stageModel.ts'
-import type { Stage } from '../hooks/lib/stageModel.ts'
-import { CWD, PROJECT_CONFIG, bash, edit, lk, pressBand, pressPane, projectGates, startTurn, tool, world } from './world.ts'
-import type { World } from './world.ts'
+import { DEFAULT_STAGES, GSD_STAGES, gateAhead } from '../hooks/lib/stageModel'
+import type { Stage } from '../hooks/lib/stageModel'
+import { CWD, PROJECT_CONFIG, bash, edit, lk, pressBand, pressPane, projectGates, startTurn, tool, world } from './world'
+import type { World } from './world'
 
 const TOOL = 'mcp__loopkeeper__set_stage'
 const GSD = 'loopkeeper:stage:preset:' + CWD

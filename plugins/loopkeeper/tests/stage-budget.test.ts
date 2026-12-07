@@ -5,9 +5,9 @@
 import { expect, test } from 'claude-code/testing'
 import type { Engine } from 'claude-code/testing'
 
-import { TONES } from '../hooks/lib/kit.ts'
-import { BAND as WORLD_BAND, CWD, PROJECT_CONFIG, start, tool, world } from './world.ts'
-import type { World } from './world.ts'
+import { TONES } from '../hooks/lib/kit'
+import { BAND as WORLD_BAND, CWD, PROJECT_CONFIG, start, tool, world, RUN } from './world'
+import type { World } from './world'
 
 const TOOL = 'mcp__loopkeeper__set_stage'
 const key = (k: string) => 'loopkeeper:stage:' + k
@@ -41,14 +41,14 @@ function watchAtoms(on: any): Atoms {
 // The shared world in the gsd preset, with a changeControl section when given (null for no config file), and the
 // budget atoms watched
 function budgetWorld(on: any, cc: Record<string, unknown> | null = null, store: Record<string, unknown> = GSD): { w: World; atoms: Atoms } {
-  const files = cc === null ? {} : { [PROJECT_CONFIG]: JSON.stringify({ changeControl: cc }) }
+  const files: Record<string, string> = cc === null ? {} : { [PROJECT_CONFIG]: JSON.stringify({ changeControl: cc }) }
   const w = world(on, { now: 1_000_000, files })
   for (const [k, v] of Object.entries(store)) w.store.set(k, v)
   return { w, atoms: watchAtoms(on) }
 }
 
 async function cmd($: Engine, args: string): Promise<string> {
-  const out = (await $.command.run({ command: 'lk', args })) as { text?: string }
+  const out = (await $.command.run({ command: 'lk', args, ...RUN })) as { text?: string }
   return out?.text ?? ''
 }
 
@@ -103,7 +103,7 @@ test('approving the plan through ExitPlanMode leaves the file budget to the band
   await pressButton($)
   expect(atoms.budget()).toBe(23)
   expect(await buttonLabel($)).toBe(null)
-  const gates = (await $.command.run({ command: 'lk', args: 'gates text' })) as { text?: string }
+  const gates = (await $.command.run({ command: 'lk', args: 'gates text', ...RUN })) as { text?: string }
   expect(gates.text).toContain('Files per turn: 23')
 })
 

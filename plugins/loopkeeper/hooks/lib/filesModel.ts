@@ -12,9 +12,9 @@
 // Bash reads (cat, head) are not detected.
 
 import type { LkFilesActivity, LkFilesGit, LkFolderListing, LkListEntry, LkTouchEntry } from '../../types/index.d.ts'
-import { normalizePath } from './gateRules.ts'
-import { shortPath } from './kit.ts'
-import type { IconName, PillTone } from './kit.ts'
+import { normalizePath } from './gateRules'
+import { shortPath } from './kit'
+import type { IconName, PillTone } from './kit'
 
 /** The touched list keeps the newest this many entries. */
 export const TOUCHED_CAP = 200

@@ -2,11 +2,11 @@
 // GSD mode's loop across stage and gates (ported from gsd-orchestrator's register tests).
 import { expect, test } from 'claude-code/testing'
 
-import { LOOP_RULES, RULES, RULES_BLOCK, loopRules } from '../hooks/lib/loopRules.ts'
-import { TONES } from '../hooks/lib/kit.ts'
-import { loopEffects } from '../hooks/lib/routingFormat.ts'
-import { BAND, CWD, PROJECT_CONFIG, USER_CONFIG, bandLineOf, lineOf, linePlain, lk, start, world } from './world.ts'
-import type { World, WorldOptions } from './world.ts'
+import { LOOP_RULES, RULES, RULES_BLOCK, loopRules } from '../hooks/lib/loopRules'
+import { TONES } from '../hooks/lib/kit'
+import { loopEffects } from '../hooks/lib/routingFormat'
+import { BAND, CWD, PROJECT_CONFIG, USER_CONFIG, bandLineOf, lineOf, linePlain, lk, start, world } from './world'
+import type { World, WorldOptions } from './world'
 
 const SLOW = { timeoutMs: 20_000 }
 

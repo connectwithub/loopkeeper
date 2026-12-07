@@ -14,11 +14,11 @@ const cmd = async ($: any, args: string) => (await $.command.run({ command: 'lk-
 /** The tokens subagent results have put into the main context, as /lk-agents cap shows them. */
 const returnedNow = async ($: any) => /returned \S+ \(now ([^)]+)\)/.exec(await cmd($, 'cap'))?.[1]
 const call = (toolUseId: string, description: string) => ({
-  tool: 'Agent',
+  tool: 'Agent' as const,
   tool_use_id: toolUseId,
   description,
   subagent_type: 'general-purpose',
-  model: 'sonnet',
+  model: 'sonnet' as const,
   prompt: 'Do the task: ' + description,
 })
 async function planned($: any, toolUseId: string): Promise<boolean> {

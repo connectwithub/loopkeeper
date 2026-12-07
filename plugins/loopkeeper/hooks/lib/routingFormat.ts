@@ -2,8 +2,8 @@
 // format.ts. Pure: this file never sees $.
 
 import type { LkRouteDecision, LkRoutingConfig } from '../../types/index.d.ts'
-import { DISABLE_ENV, PLUGIN } from './names.ts'
-import { ROLES, SHORT, resolveModel, shortModel } from './routingConfig.ts'
+import { DISABLE_ENV, PLUGIN } from './names'
+import { ROLES, SHORT, resolveModel, shortModel } from './routingConfig'
 
 /**
  * What GSD mode switching does to the other concerns while the loop is on (ADR 0004: no commands are sent;

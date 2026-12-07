@@ -206,7 +206,7 @@ async function playFile($: Api, file: string): Promise<string | null> {
   for (const argv of soundArgvs(file)) {
     try {
       const r = await $.process.run(argv, { timeoutMs: 10_000 })
-      if (r.exitCode === 0) return argv[0]
+      if (r.exitCode === 0) return argv[0] ?? null
     } catch {
       // Not installed: try the next player.
     }
@@ -435,7 +435,7 @@ async function onDialogShown($: Api, tool: string, input: unknown, agentId: stri
   // so its tool.call settling clears the wait.
   const inFlight = [...calls].filter(([, c]) => c.tool === tool && (c.agentId ?? '') === agentId)
   if (inFlight.length > 0) {
-    await onPermissionAsk($, tool, inFlight[inFlight.length - 1][0], input, agentId)
+    await onPermissionAsk($, tool, inFlight[inFlight.length - 1]![0], input, agentId)
     return
   }
   // Nothing to match: raise with a key of our own (cleared when the turn ends).
@@ -489,7 +489,7 @@ async function runCommand($: Api, args: string): Promise<{ text?: string }> {
     const v = onOff(arg)
     if (v === null) return { text: `Use /lk-attention ${sub} on or /lk-attention ${sub} off.` }
     const cfg = await saveSetting($, { [sub]: v } as Partial<Config>)
-    return { text: `${sub[0].toUpperCase()}${sub.slice(1)} ${cfg[sub] ? 'on' : 'off'}.` }
+    return { text: `${sub[0]!.toUpperCase()}${sub.slice(1)} ${cfg[sub] ? 'on' : 'off'}.` }
   }
   if (sub === 'subagents') {
     const v = onOff(arg)

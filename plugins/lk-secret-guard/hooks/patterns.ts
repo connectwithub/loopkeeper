@@ -142,7 +142,7 @@ function escapeRe(s: string): string {
 function globBody(glob: string): string {
   let re = ''
   for (let i = 0; i < glob.length; i += 1) {
-    const c = glob[i]
+    const c = glob[i]!
     if (c === '*' && glob[i + 1] === '*') {
       if (glob[i + 2] === '/') {
         re += '(?:.*/)?'

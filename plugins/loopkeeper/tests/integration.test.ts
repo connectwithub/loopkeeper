@@ -6,8 +6,8 @@
 // Every step asserts on state or text.
 import { expect, test } from 'claude-code/testing'
 
-import { TONES } from '../hooks/lib/kit.ts'
-import { BAND, CWD, bash, edit, lineOf, linePlain, lk, startTurn, texts, tool, world } from './world.ts'
+import { TONES } from '../hooks/lib/kit'
+import { BAND, CWD, bash, edit, lineOf, linePlain, lk, startTurn, texts, tool, world } from './world'
 
 /** The decision log's clock: record_decision names its entries by the minute. */
 const NOW = new Date(2026, 9, 8, 14, 5, 0).getTime()

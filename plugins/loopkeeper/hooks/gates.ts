@@ -71,15 +71,15 @@ import {
   USAGE,
   USER_LABEL,
   waitPlace,
-} from './lib/gateRules.ts'
-import type { GitAction, Layer, WaitPlace } from './lib/gateRules.ts'
-import { TONES, makeKit, shortPath } from './lib/kit.ts'
-import type { Elements, Kit, Tone } from './lib/kit.ts'
-import { joinText, projectConfigPath, storeKey, subOf, userConfigPath } from './lib/names.ts'
-import { HUB_ID, HUB_ROWS, PANES } from './lib/panes.ts'
-import { bare, cdTargets, prNumber, resolveDir } from './lib/shell.ts'
-import { DEFAULT_STAGES, killSwitchOn, stageForRole } from './lib/stageModel.ts'
-import type { Stage } from './lib/stageModel.ts'
+} from './lib/gateRules'
+import type { GitAction, Layer, WaitPlace } from './lib/gateRules'
+import { TONES, makeKit, shortPath } from './lib/kit'
+import type { Elements, Kit, Tone } from './lib/kit'
+import { joinText, projectConfigPath, storeKey, subOf, userConfigPath } from './lib/names'
+import { HUB_ID, HUB_ROWS, PANES } from './lib/panes'
+import { bare, cdTargets, prNumber, resolveDir } from './lib/shell'
+import { DEFAULT_STAGES, killSwitchOn, stageForRole } from './lib/stageModel'
+import type { Stage } from './lib/stageModel'
 import type { LkFilesLive, LkGateConfig, LkGateLogRow, LkGateRequest, LkNext, LkTouchEntry } from '../types/index.d.ts'
 
 const PANE_ID = 'loopkeeper-gates'
@@ -617,7 +617,7 @@ async function shipOk($: EngineInterface): Promise<boolean> {
 // The one-time yes a Bash call passed on, spent last (spendOnce) once every check on the call passed: `ship` the
 // command names a ship once-grant covered, `merge` the merge label the merge credit covered, `covered` the merge label
 // the once-grant covered too.
-type Spend = { ship: string[]; merge: string; covered: string }
+type Spend = { ship: string[]; merge: string; covered: string; shipStage?: boolean }
 
 /**
  * ADR 0004: shipping waits for the stage's stageShipOpen or /lk gates ship ok; there is no fallback question. A held
@@ -1029,8 +1029,8 @@ async function gatesView($: EngineInterface): Promise<GatesView> {
     if (row.startsWith('protected ')) continue
     const m = /^([^:]+): (.*) {2}\[([^\]]*)\]$/.exec(row)
     if (!m) continue
-    const values = m[1] === 'planPaths' ? [...config.planPaths, '+ scratchpad'] : [m[2]]
-    rules.push({ key: m[1], values, source: m[3] })
+    const values = m[1] === 'planPaths' ? [...config.planPaths, '+ scratchpad'] : [m[2]!]
+    rules.push({ key: m[1]!, values, source: m[3]! })
   }
 
   return {
@@ -1129,7 +1129,7 @@ function requestsCardOf(kit: Kit, list: readonly LkGateRequest[]): unknown {
 function gatesPane(kit: Kit, ui: Elements, nav: unknown, v: GatesView, buttons: unknown, waiting: unknown = null): unknown {
   const quiet = TONES.muted.fg
   const box = (props: Record<string, unknown>, children: unknown[]): unknown =>
-    ui.Box({ ...props, children: children.filter(c => c !== null && c !== undefined && c !== '') })
+    ui.Box!({ ...props, children: children.filter(c => c !== null && c !== undefined && c !== '') })
   const keep = (child: unknown): unknown => box({ flexShrink: 0 }, [child])
   // `center` lines the right side up with the middle of the row: rows that hold a pill (an Svg chip).
   const spread = (key: string, left: unknown[], right: unknown[], center = false): unknown => {
@@ -1162,7 +1162,7 @@ function gatesPane(kit: Kit, ui: Elements, nav: unknown, v: GatesView, buttons: 
         spread(
           `rule-${r.key}`,
           r.values.length === 1
-            ? [ui.Text({ wrap: 'wrap', children: [`${r.key}: `, kit.text(r.values[0], { bold: true })] })]
+            ? [ui.Text!({ wrap: 'wrap', children: [`${r.key}: `, kit.text(r.values[0]!, { bold: true })] })]
             : [kit.text(`${r.key}:`, { wrap: 'wrap' }), ...r.values.map(x => kit.text(`  ${x}`, { bold: true, wrap: 'wrap' }))],
           [kit.text(r.source, { color: quiet })],
         ),
@@ -1195,7 +1195,7 @@ function gatesPane(kit: Kit, ui: Elements, nav: unknown, v: GatesView, buttons: 
             box({ key: `turn-${i}`, flexDirection: 'row', columnGap: 1 }, [
               keep(kit.typeBadge(f.name) ?? kit.icon('file')),
               box({ flexShrink: 1 }, [
-                ui.Text({
+                ui.Text!({
                   wrap: 'wrap',
                   children: [kit.text(f.name, { bold: true }), f.folder ? kit.text(`  ${f.folder}`, { color: quiet }) : ''].filter(Boolean),
                 }),
@@ -1214,7 +1214,7 @@ function gatesPane(kit: Kit, ui: Elements, nav: unknown, v: GatesView, buttons: 
             box({ key: `decision-${i}`, flexDirection: 'row', alignItems: 'center', columnGap: 1 }, [
               keep(kit.text(r.time, { color: quiet })),
               keep(kit.pill(r.outcome, OUTCOME_TONE[r.outcome])),
-              box({ flexShrink: 1 }, [ui.Text({ wrap: 'wrap', children: [kit.text(r.target, { bold: true }), ` · ${r.detail}`] })]),
+              box({ flexShrink: 1 }, [ui.Text!({ wrap: 'wrap', children: [kit.text(r.target, { bold: true }), ` · ${r.detail}`] })]),
             ]),
           )
         : [none('none yet')]),
@@ -1455,7 +1455,7 @@ async function gatesSharedLine($: EngineInterface, sub: string, rest: string[], 
   return plan
 }
 
-async function lk($: EngineInterface, e: { args?: unknown; origin?: unknown }, next: LkNext): Promise<{ text?: string } | undefined> {
+async function lk($: EngineInterface, e: { args?: unknown; origin?: unknown }, next: LkNext): Promise<{ text?: string }> {
   const args = typeof e?.args === 'string' ? e.args : ''
   // as the stage's lk() reads it: only the person opens shipping, allows a merge or grants a protected path
   const origin = e?.origin as { kind?: unknown } | undefined
@@ -1743,7 +1743,7 @@ export function wireGates(on: On): void {
       const row = kit.row({
         key: 'hub-gates',
         left: [
-          ui.Button({
+          ui.Button!({
             key: 'panel-gates',
             label: 'Gates',
             hotkey: '2',

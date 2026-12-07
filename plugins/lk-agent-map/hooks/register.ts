@@ -16,7 +16,7 @@
 // session tiles (cost, tokens, time), one card per agent with its role doodle, model and
 // effort, TodoWrite progress, ctx %, tokens, cost and elapsed time, and the planned spawns.
 import { atom, read, update } from 'claude-code'
-import type { Register } from 'claude-code'
+import type { EngineInterface, Register } from 'claude-code'
 
 import type { AgentRecord, CapConfig, CapCounters, CapSources, LogEntry, LogKind, PaneView, PendingCall, PriceRow } from '../types'
 import {
@@ -193,7 +193,7 @@ function serialized<T>(fn: () => Promise<T>): Promise<T> {
 // is module state on purpose: a fresh module starts its own when needed.
 let ticker: { cancel: () => void } | null = null
 
-type Api = Parameters<typeof read>[0]
+type Api = EngineInterface
 
 async function nowOf($: Api): Promise<number> {
   try {
@@ -244,7 +244,7 @@ async function alertStuck($: Api, now: number): Promise<void> {
   if (stuck.length === 0) return
   await update($, agentsAtom, (m: Agents) => {
     let out = m
-    for (const a of stuck) if (out[a.id]) out = { ...out, [a.id]: { ...out[a.id], stuckNotified: true } }
+    for (const a of stuck) if (out[a.id]) out = { ...out, [a.id]: { ...out[a.id]!, stuckNotified: true } }
     return out
   })
   for (const a of stuck) {
@@ -298,7 +298,7 @@ async function peekActivity($: Api, now: number): Promise<void> {
     peekedAt.set(a.id, now)
     try {
       const activity = activityOfMessages(await $.session.messages({ agentId: a.id }))
-      if (activity) await update($, agentsAtom, (m: Agents) => (m[a.id] && !m[a.id].activity ? { ...m, [a.id]: { ...m[a.id], activity } } : m))
+      if (activity) await update($, agentsAtom, (m: Agents) => (m[a.id] && !m[a.id]!.activity ? { ...m, [a.id]: { ...m[a.id]!, activity } } : m))
     } catch {
       // A transcript this session can't read: the row shows no activity
     }
@@ -1272,10 +1272,10 @@ export const register: Register = (on, options) => {
       if (view === 'team') {
         // One tight stack per top-level lane (team of main, teammates, unattached), one row apart; the
         // main line leads the first, and nested lanes stay in their top-level lane's stack
-        const lanes: unknown[][] = [[rowOf(rows[0], 0)]]
+        const lanes: unknown[][] = [[rowOf(rows[0]!, 0)]]
         teamRows(agents, order, treeOpts).forEach((r, i) => {
           if (i > 0 && r.kind === 'lane' && !r.prefix) lanes.push([])
-          lanes[lanes.length - 1].push(rowOf(r, i + 1))
+          lanes[lanes.length - 1]!.push(rowOf(r, i + 1))
         })
         body = k.list(lanes.map(l => k.stack(l)))
       } else body = k.stack(rows.map(rowOf))

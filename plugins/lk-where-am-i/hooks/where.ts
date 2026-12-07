@@ -67,9 +67,9 @@ export function parseRevParse(stdout: string, cwd: string): RevParse | null {
     .filter(Boolean)
   if (lines.length < 3) return null
   return {
-    gitDir: resolvePath(cwd, lines[0]),
-    commonDir: resolvePath(cwd, lines[1]),
-    toplevel: resolvePath(cwd, lines[2]),
+    gitDir: resolvePath(cwd, lines[0]!),
+    commonDir: resolvePath(cwd, lines[1]!),
+    toplevel: resolvePath(cwd, lines[2]!),
   }
 }
 

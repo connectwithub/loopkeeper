@@ -160,7 +160,7 @@ const NAMED_TONES: Record<Tone, string> = {
   accent: 'magenta',
 }
 
-const TONE_COLORS = PALETTE === 'named' ? NAMED_TONES : THEME_TONES
+const TONE_COLORS: Record<Tone, string> = { named: NAMED_TONES, theme: THEME_TONES }[PALETTE]
 
 /** fg: the color of the tone, a theme key (a named color when PALETTE is 'named'). bg equals fg: v2
  *  draws no fills; the field stays so v1 callers compile. */
@@ -711,7 +711,7 @@ export function makeKit(ui: Elements, surface: Surface, opts: KitOptions = {}): 
     const make = ui[type]
     const p = clean(props)
     if (children !== undefined) p.children = present(children)
-    return make(p)
+    return make!(p)
   }
   const T = (s: string, props: Record<string, unknown> = {}): unknown => el('Text', props, [s])
   const color = (tone: Tone | undefined): string | undefined => (tone ? TONES[tone].fg : undefined)

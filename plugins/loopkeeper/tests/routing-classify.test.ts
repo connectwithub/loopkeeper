@@ -1,9 +1,9 @@
 // The classifier, the routing table merge and the rules block: pure, no $ (ported from gsd-orchestrator).
 import { expect, test } from 'claude-code/testing'
 
-import { classify, decide, explain, findTag, hasKeyword } from '../hooks/lib/classify.ts'
-import { RULES } from '../hooks/lib/loopRules.ts'
-import { buildConfig, defaultRouting, resolveModel } from '../hooks/lib/routingConfig.ts'
+import { classify, decide, explain, findTag, hasKeyword } from '../hooks/lib/classify'
+import { RULES } from '../hooks/lib/loopRules'
+import { buildConfig, defaultRouting, resolveModel } from '../hooks/lib/routingConfig'
 
 const config = defaultRouting()
 

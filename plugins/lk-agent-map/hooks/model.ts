@@ -620,7 +620,7 @@ export function settingValues(rows: unknown, options: unknown): Record<string, u
   if (Array.isArray(rows)) {
     for (const r of rows) {
       const m = r && typeof r === 'object' ? SETTING_KEY.exec(String((r as { key?: unknown }).key)) : null
-      if (m) out[m[2]] = (r as { value?: unknown }).value
+      if (m) out[m[2]!] = (r as { value?: unknown }).value
     }
   }
   return out
@@ -713,7 +713,7 @@ export function overrideReason(...texts: unknown[]): string | undefined {
   for (const t of texts) {
     if (typeof t !== 'string') continue
     const m = OVERRIDE_RE.exec(t)
-    if (m) return m[1].replace(/\s+/g, ' ').trim() || 'no reason given'
+    if (m) return m[1]!.replace(/\s+/g, ' ').trim() || 'no reason given'
   }
   return undefined
 }
@@ -764,7 +764,7 @@ export function parseCapCommand(args: readonly string[]): CapCommand {
 }
 
 export function capKeyOf(kind: CapKind | 'returned' | 'warn' | 'grace'): keyof CapConfig {
-  return CAP_KEY[kind]
+  return CAP_KEY[kind]!
 }
 
 /** `/lk-agents cap reset [kind]`: the saved override to clear, every one without a kind. */

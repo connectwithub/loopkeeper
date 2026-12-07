@@ -1,7 +1,7 @@
 // Review loops: the pure part. Parsing tool input, applying a cycle or an item to a subject, and every
 // piece of text the review concern shows. Nothing here touches $.
 
-import { storeKey } from './names.ts'
+import { storeKey } from './names'
 import type { LkReviewCycle, LkReviewItem, LkReviewKind, LkSubject } from '../../types/index.d.ts'
 
 /** How urgent an open item is; p0 first. */

@@ -3,7 +3,7 @@
 
 import type { InstructionFile, PromptContextBlock } from 'claude-code'
 
-import { PLUGIN } from './names.ts'
+import { PLUGIN } from './names'
 
 /** The block name used when the engine hands no instruction-file list. */
 export const RULES_BLOCK = 'gsdOrchestrator'

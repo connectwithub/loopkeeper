@@ -16,10 +16,10 @@ import {
   planPathsOf,
   plainOf,
   wantsHold,
-} from '../hooks/lib/stageModel.ts'
-import { mergeConfigText } from '../hooks/lib/config.ts'
-import { CWD, PROJECT_CONFIG, USER_CONFIG, start, world } from './world.ts'
-import type { World, WorldOptions } from './world.ts'
+} from '../hooks/lib/stageModel'
+import { mergeConfigText } from '../hooks/lib/config'
+import { CWD, PROJECT_CONFIG, USER_CONFIG, start, world, RUN } from './world'
+import type { World, WorldOptions } from './world'
 
 const TOOL = 'mcp__loopkeeper__set_stage'
 const key = (k: string) => 'loopkeeper:stage:' + k
@@ -42,7 +42,7 @@ const BAND = {
   component: 'AbovePrompt',
   surface: 'terminal',
   viewport: { columns: 120, rows: 40 },
-  props: { hasSurvey: false, isWorking: false, maxRows: 10, bodyColumns: 120, scroll: { offset: 0, bodyRows: 10 }, view: {} },
+  props: { hasSurvey: false, isWorking: false, isCollapsed: false, maxRows: 10, bodyColumns: 120, scroll: { offset: 0, bodyRows: 10 }, view: {} },
 } as const
 
 const PANE = {
@@ -63,14 +63,14 @@ function stageWorld(
   opts: WorldOptions = {},
 ): World {
   const config = pipeline === null ? more : { pipeline, ...more }
-  const files = Object.keys(config).length === 0 ? {} : { [PROJECT_CONFIG]: JSON.stringify(config) }
+  const files: Record<string, string> = Object.keys(config).length === 0 ? {} : { [PROJECT_CONFIG]: JSON.stringify(config) }
   const w = world(on, { now: 1_000_000, locked: ['locked.ts'], ...opts, files: { ...files, ...(opts.files ?? {}) } })
   for (const [k, v] of Object.entries(store)) w.store.set(k, v)
   return w
 }
 
 async function cmd($: Engine, args: string): Promise<string> {
-  const out = (await $.command.run({ command: 'lk', args })) as { text?: string }
+  const out = (await $.command.run({ command: 'lk', args, ...RUN })) as { text?: string }
   return out?.text ?? ''
 }
 
@@ -680,7 +680,7 @@ test('a guarded call that throws releases its reserved path and leaves no reserv
   const tool = (e: any) => (e.tool_use_id === 'u-boom' ? (mode.throws ? Promise.reject(new Error('disk full')) : { deny: 'locked' }) : undefined)
   // beneath the stage, above the stub: what the stage's next(e) settles to for u-boom (a rejection, not a refusal)
   const settled: string[] = []
-  on('tool.call', {}, async ($: unknown, e: any, next: (e: unknown) => Promise<unknown>) => {
+  on('tool.call', {}, async ($, e, next) => {
     try {
       const r = await next(e)
       if (e.tool_use_id === 'u-boom') settled.push('resolved')
