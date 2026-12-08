@@ -30,9 +30,11 @@ import {
   DECIDE_USAGE,
   DECISIONS_USAGE,
   DEFAULT_LOG,
+  TICKET_PLACEHOLDER,
   absOf,
   appendEntry,
   bandText,
+  hasTicketPlaceholder,
   isAdrFile,
   lastEntries,
   parseDecideArgs,
@@ -40,8 +42,10 @@ import {
   parseOverride,
   stampOf,
   textListing,
+  ticketOfBranch,
   toolInputOf,
   uniqueId,
+  uniqueTicketId,
 } from './lib/decisionFormats'
 import type { DecisionInput, Entry, Kind, Proposed, Target, WatchConfig } from './lib/decisionFormats'
 import { TONES, makeKit } from './lib/kit'
@@ -115,7 +119,7 @@ const BADGE: Record<Kind, { label: string; tone: Tone }> = {
   you: { label: 'you', tone: 'info' },
 }
 
-type Recorded = { ok: true; file: string; id: string } | { ok: false; error: string }
+type Recorded = { ok: true; file: string; id: string; note?: string } | { ok: false; error: string }
 
 const messageOf = (err: unknown) => (err instanceof Error ? err.message : String(err))
 
@@ -256,6 +260,39 @@ async function detect($: EngineInterface): Promise<Target> {
   return found
 }
 
+/** The current git branch in the working directory; '' when it cannot be read (detached HEAD, no git, not a repository). */
+async function branchOf($: EngineInterface, cwd: string): Promise<string> {
+  try {
+    const r = await $.process.run(['git', 'branch', '--show-current'], { cwd, timeoutMs: 10_000 }).catch(() => null)
+    return r !== null && r.exitCode === 0 ? r.stdout.trim() : ''
+  } catch {
+    return ''
+  }
+}
+
+/** The target for a path with the {ticket} placeholder: the branch's ticket key, or the default log with a note. */
+async function ticketTarget($: EngineInterface, cwd: string, pattern: string, format: Target['format']): Promise<Target> {
+  const branch = await branchOf($, cwd)
+  const ticket = ticketOfBranch(branch)
+  if (ticket) {
+    const file = pattern.split(TICKET_PLACEHOLDER).join(ticket)
+    const abs = absOf(cwd, file)
+    return { file, abs, format, exists: await existsSafe($, abs), source: 'override', pattern, branch, ticket }
+  }
+  const abs = absOf(cwd, DEFAULT_LOG)
+  const why = branch ? `branch "${branch}" has no ticket key at its start` : 'the git branch could not be read'
+  return {
+    file: DEFAULT_LOG,
+    abs,
+    format: 'jsonl',
+    exists: await existsSafe($, abs),
+    source: 'default',
+    note: `${pattern} needs a ticket key: ${why}, so decisions go to ${DEFAULT_LOG}`,
+    pattern,
+    branch,
+  }
+}
+
 /** The detection order: config override, known logs, an ADR directory, the default. */
 async function findTarget($: EngineInterface, cwd: string): Promise<Target> {
   let problem: string | undefined
@@ -272,6 +309,7 @@ async function findTarget($: EngineInterface, cwd: string): Promise<Target> {
     if (parsed && 'error' in parsed) {
       problem = parsed.error
     } else if (parsed) {
+      if (hasTicketPlaceholder(parsed.file)) return await ticketTarget($, cwd, parsed.file, parsed.format)
       const abs = absOf(cwd, parsed.file)
       return { file: parsed.file, abs, format: parsed.format, exists: await existsSafe($, abs), source: 'override' }
     }
@@ -313,7 +351,10 @@ async function keepEntries($: EngineInterface, content: string | null, format: T
 
 async function currentTarget($: EngineInterface): Promise<Target> {
   const t = (await read($, decisionTarget)) as Target | null
-  return t ?? (await detect($))
+  if (!t) return await detect($)
+  // A per-ticket target follows the branch: a new branch means a new file
+  if (t.pattern !== undefined && (await branchOf($, await cwdOf($))) !== t.branch) return await detect($)
+  return t
 }
 
 /** Reads the target and keeps its last entries in $.state. */
@@ -352,7 +393,7 @@ async function record($: EngineInterface, input: DecisionInput, by: 'user' | 'cl
     const existing = exists ? await $.fs.read(t.abs) : null
     if (exists && typeof existing !== 'string') return { ok: false, error: `could not read ${t.file}` }
     const stamp = stampOf(await nowMs($))
-    const id = uniqueId(stamp.id, existing)
+    const id = t.ticket ? uniqueTicketId(stamp.id, t.ticket, existing) : uniqueId(stamp.id, existing)
     const rec = { id, date: stamp.date, ...input, session: await sessionIdOf($), by }
     const content = appendEntry(existing, t.format, rec)
     if (existing !== null && !content.startsWith(existing)) return { ok: false, error: 'refused: the entry would change existing content' }
@@ -361,7 +402,7 @@ async function record($: EngineInterface, input: DecisionInput, by: 'user' | 'cl
     const written: Target = { ...t, exists: true }
     await update($, decisionTarget, () => written)
     await keepEntries($, content, t.format)
-    return { ok: true, file: t.file, id }
+    return { ok: true, file: t.file, id, ...(t.pattern !== undefined && t.note ? { note: t.note } : {}) }
   } catch (err) {
     return { ok: false, error: messageOf(err) }
   }
@@ -925,7 +966,7 @@ export function wireDecisions(on: On): void {
     if (!done.ok) return { text: 'Not recorded: ' + done.error }
     await noteRecorded($, input.decision, 'you')
     toast($, 'Recorded in ' + done.file)
-    return { text: `Recorded ${done.id} in ${done.file}` }
+    return { text: `Recorded ${done.id} in ${done.file}` + (done.note ? `\nNote: ${done.note}` : '') }
   }).catch(async () => ({ text: 'Not recorded: loopkeeper failed while handling /lk-decide.' }))
 
   on('command.run', { command: 'lk-decisions' }, async ($, e) => {
@@ -972,7 +1013,7 @@ export function wireDecisions(on: On): void {
     if (!done.ok) return { result: 'Not recorded: ' + done.error }
     await noteRecorded($, input.decision, 'major')
     toast($, 'Recorded in ' + done.file)
-    return { result: `Recorded ${done.id} in ${done.file}` }
+    return { result: `Recorded ${done.id} in ${done.file}` + (done.note ? `\nNote: ${done.note}` : '') }
   }).catch(async () => ({ result: 'Not recorded: loopkeeper failed while writing the decision.' }))
 
   // The decision watch (lib/watch.ts): a turn starts with nothing recorded, and a main turn that ended

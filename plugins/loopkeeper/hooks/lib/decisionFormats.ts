@@ -18,6 +18,12 @@ export type Target = {
   source: string
   /** A problem met while detecting, such as an unreadable override */
   note?: string
+  /** The override path as written, when it holds the {ticket} placeholder */
+  pattern?: string
+  /** The branch the target was detected on, when pattern is set ('' when none could be read) */
+  branch?: string
+  /** The ticket key substituted into the path; set only when one was found */
+  ticket?: string
 }
 
 /** One decision as parsed back out of a log. */
@@ -150,6 +156,18 @@ export function stampOf(ms: number): { date: string; id: string } {
 }
 
 /** Adds -2, -3, ... when the id already appears in the log. */
+/**
+ * A per-ticket id always ends with the ticket key. A repeat in the same file puts its counter
+ * before the key, so `D-20261008-1405-PROJ-421` is followed by `D-20261008-1405-2-PROJ-421`.
+ */
+export function uniqueTicketId(stampId: string, ticket: string, existing: string | null): string {
+  const make = (n: number) => (n < 2 ? `${stampId}-${ticket}` : `${stampId}-${n}-${ticket}`)
+  if (!existing) return make(1)
+  let n = 1
+  while (existing.includes(`"id":"${make(n)}"`)) n += 1
+  return make(n)
+}
+
 export function uniqueId(id: string, existing: string | null): string {
   if (!existing) return id
   const taken = (candidate: string) => existing.includes(`"id":"${candidate}"`)
@@ -372,9 +390,20 @@ export function parseOverride(raw: unknown): { file: string; format: Format } | 
   return { file, format }
 }
 
-/** Whether a file name in docs/decisions looks like an ADR. */
+/** Whether a file name in docs/decisions looks like an ADR: ADR-0080-slug.md, 0080-slug.md or ADR-PROJ-421-slug.md. */
 export function isAdrFile(name: unknown): boolean {
-  return typeof name === 'string' && /^(?:ADR[-_ ]?\d+|\d{3,4}[-_]).*\.md$/i.test(name)
+  return typeof name === 'string' && /^(?:ADR[-_ ]?\d+|ADR-[A-Z][A-Z0-9]+-\d+|\d{3,4}[-_]).*\.md$/i.test(name)
+}
+
+/** The placeholder a per-ticket log path may hold. */
+export const TICKET_PLACEHOLDER = '{ticket}'
+
+/** Whether a log path holds the {ticket} placeholder. */
+export const hasTicketPlaceholder = (path: string): boolean => path.includes(TICKET_PLACEHOLDER)
+
+/** The ticket key at the start of a branch name: PROJ-421 and PROJ-421-fix give PROJ-421; feature/PROJ-421 and PROJ-42x give null. */
+export function ticketOfBranch(branch: unknown): string | null {
+  return typeof branch === 'string' ? (/^([A-Z][A-Z0-9]+-\d+)(?=$|-)/.exec(branch.trim())?.[1] ?? null) : null
 }
 
 /** The band's chip: kit.line('decisions', [{ text: bandText(n), tone: 'info' }], 'watch on' while the watch is on). */

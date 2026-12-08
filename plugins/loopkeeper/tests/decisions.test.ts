@@ -684,3 +684,74 @@ describe('the hub row and the nav bar', () => {
     await ui.unmount()
   })
 })
+
+describe('per-ticket log ({ticket} in the override path)', () => {
+  const PATTERN = '{"decisions":{"file":"docs/decisions/entries/{ticket}.jsonl","format":"jsonl"}}'
+  const TOOL_CALL = { tool: TOOL, decision: 'Use Zod' } as const
+
+  function ticketWorld(on: On, branch: { name: string }, config = PATTERN) {
+    const files: Record<string, string> = { [PROJECT_CONFIG]: config }
+    const w = sharedWorld(on, {
+      files,
+      now: NOW,
+      run: argv => (argv.join(' ') === 'git branch --show-current' ? { exitCode: 0, stdout: branch.name + '\n' } : undefined),
+    })
+    return { files, writes: w.writes }
+  }
+
+  for (const name of ['PROJ-421', 'PROJ-421-fix']) {
+    test(`branch ${name} writes to the PROJ-421 file, the id ends with the key`, async ($, on) => {
+      const w = ticketWorld(on, { name })
+      await $.session.start(START)
+      const out = await $.tool.call(TOOL_CALL)
+      expect(out).toEqual({ result: 'Recorded D-20261008-1405-PROJ-421 in docs/decisions/entries/PROJ-421.jsonl' })
+      expect(w.writes[0]?.path).toBe('/work/project/docs/decisions/entries/PROJ-421.jsonl')
+    })
+  }
+
+  test('a repeat in the same file puts its counter before the key, so the id still ends with it', async ($, on) => {
+    ticketWorld(on, { name: 'PROJ-421' })
+    await $.session.start(START)
+    await $.tool.call(TOOL_CALL)
+    const out = await $.tool.call({ tool: TOOL, decision: 'Use pnpm' })
+    expect(out).toEqual({ result: 'Recorded D-20261008-1405-2-PROJ-421 in docs/decisions/entries/PROJ-421.jsonl' })
+  })
+
+  for (const name of ['main', 'feature/PROJ-421', 'PROJ-42x', '']) {
+    test(`branch "${name}" has no key: falls back to .claude/decisions.jsonl with a note`, async ($, on) => {
+      const w = ticketWorld(on, { name })
+      await $.session.start(START)
+      const out = (await $.tool.call(TOOL_CALL)) as { result: string }
+      expect(out.result).toContain('Recorded D-20261008-1405 in .claude/decisions.jsonl')
+      expect(out.result).toContain('Note: docs/decisions/entries/{ticket}.jsonl needs a ticket key')
+      expect(w.writes[0]?.path).toBe('/work/project/.claude/decisions.jsonl')
+      expect((await $.command.run({ ...RUN, command: 'lk-decisions', args: 'text' })).text).toContain('Note: docs/decisions/entries/{ticket}.jsonl needs a ticket key')
+    })
+  }
+
+  test('a branch switch in the session picks the new ticket file', async ($, on) => {
+    const branch = { name: 'PROJ-421' }
+    const w = ticketWorld(on, branch)
+    await $.session.start(START)
+    await $.tool.call(TOOL_CALL)
+    branch.name = 'PROJ-422-other'
+    const out = await $.tool.call({ tool: TOOL, decision: 'Use pnpm' })
+    expect(out).toEqual({ result: 'Recorded D-20261008-1405-PROJ-422 in docs/decisions/entries/PROJ-422.jsonl' })
+    expect(w.writes.map(x => x.path)).toEqual([
+      '/work/project/docs/decisions/entries/PROJ-421.jsonl',
+      '/work/project/docs/decisions/entries/PROJ-422.jsonl',
+    ])
+  })
+
+  test('without the placeholder nothing changes: plain ids, no git call', async ($, on) => {
+    const w = sharedWorld(on, {
+      files: { [PROJECT_CONFIG]: '{"decisions":{"file":"docs/decisions/decisions.jsonl","format":"jsonl"}}' },
+      now: NOW,
+      run: argv => (argv.join(' ') === 'git branch --show-current' ? { exitCode: 0, stdout: 'PROJ-421\n' } : undefined),
+    })
+    await $.session.start(START)
+    const out = await $.tool.call(TOOL_CALL)
+    expect(out).toEqual({ result: 'Recorded D-20261008-1405 in docs/decisions/decisions.jsonl' })
+    expect(w.processes.some(a => a.join(' ') === 'git branch --show-current')).toBe(false)
+  })
+})

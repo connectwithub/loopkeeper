@@ -8,6 +8,7 @@ import {
   parseDecideArgs,
   parseEntries,
   parseOverride,
+  ticketOfBranch,
   resolveInside,
   stampOf,
   textListing,
@@ -290,9 +291,24 @@ describe('paths and overrides', () => {
     })
   })
 
+  test('parseOverride keeps the {ticket} placeholder as written', async () => {
+    expect(parseOverride(JSON.stringify({ decisions: { file: 'docs/decisions/entries/{ticket}.jsonl', format: 'jsonl' } }))).toEqual({
+      file: 'docs/decisions/entries/{ticket}.jsonl',
+      format: 'jsonl',
+    })
+  })
+
+  test('ticket key from a branch name', async () => {
+    expect(ticketOfBranch('PROJ-421')).toBe('PROJ-421')
+    expect(ticketOfBranch('PROJ-421-fix')).toBe('PROJ-421')
+    for (const b of ['main', 'feature/PROJ-421', 'PROJ-42x', 'proj-421', '', null]) expect(ticketOfBranch(b)).toBeNull()
+  })
+
   test('ADR file names', async () => {
     expect(isAdrFile('ADR-001-ionic.md')).toBe(true)
     expect(isAdrFile('0007-use-x.md')).toBe(true)
+    expect(isAdrFile('ADR-0080-slug.md')).toBe(true)
+    expect(isAdrFile('ADR-PROJ-421-some-slug.md')).toBe(true)
     expect(isAdrFile('INDEX.md')).toBe(false)
     expect(isAdrFile('README.md')).toBe(false)
   })

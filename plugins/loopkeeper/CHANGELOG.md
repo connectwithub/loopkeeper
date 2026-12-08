@@ -2,7 +2,11 @@
 
 All notable changes to the loopkeeper core plugin are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-## [Unreleased]
+## [0.3.0] - 2026-12-08
+
+### Added
+
+- The `decisions.file` override may hold `{ticket}`, such as `docs/decisions/entries/{ticket}.jsonl`. The ticket key at the start of the git branch name (`PROJ-421`, `PROJ-421-fix`) picks the file and ends each id (`D-20261130-1655-PROJ-421`); with no key the log is `.claude/decisions.jsonl`, with a note. `ADR-PROJ-421-slug.md` counts as an ADR name.
 
 ### Fixed
 
@@ -11,10 +15,12 @@ All notable changes to the loopkeeper core plugin are recorded here. The format 
 - A file budget waiting for the user (over the 40 files a validator may approve, or after the plan moved on without it) has its own card, shown with the stage band on or off. It replaces the band's lone **Approve budget · n files** button. **Reject** keeps the base limit. The card waits while a gates request card is showing.
 - `/lk approve` at a verifier stage (for example Validate) with nothing else waiting now waives the verifier, as the verifier card's **Approve without a verifier** does. The card's command line says `/lk approve · /lk reject`. `/lk waive` still works.
 - After the user answers a ship request card (**Allow once**, **Open shipping for this session** or **Deny**), the Ship gate card no longer comes back for the rest of the task. Later held ship commands ask through their own request card. If Claude asks for `/lk approve` again, the Ship gate card shows.
+- `claude plugin validate --strict` passes on Claude Code 2.1.325, which type-checks hooks, types and tests with strict settings of its own. Core imports its files without the `.ts` extension, and its strict type errors are fixed with no change in behaviour. It still passes on 2.1.294.
 
 ### Changed
 
 - The budget card's **Approve** approves the budget it names. The old band button answered a live gates request first; `/lk approve` still does.
+- The reviewer notes in the README list the `{ticket}` lookup's `git branch --show-current` call, and their line numbers match the code.
 
 ## [0.2.0] - 2026-11-12
 
