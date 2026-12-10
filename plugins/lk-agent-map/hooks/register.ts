@@ -57,6 +57,13 @@ import {
   MUTE_REASON,
   activityOf,
   activityOfMessages,
+  TELEMETRY_DIR,
+  externalAgentsOf,
+  MAX_TELEMETRY_BYTES,
+  parseTelemetry,
+  telemetryMarker,
+  telemetryPathOk,
+  withExternals,
   effortOf,
   todoOf,
   addEdge,
@@ -165,6 +172,12 @@ const callLoop = new Map<string, string>()
 const ownStops = new Set<string>()
 // When each agent's transcript was last read for its activity.
 const peekedAt = new Map<string, number>()
+// The agent types that may hand their card to an external runtime: `externalAgents` in the config files, none by default.
+let externalTypes: string[] = []
+// When each agent's transcript was last searched for an agent-map:telemetry line.
+const scannedAt = new Map<string, number>()
+/** A running agent's transcript is searched for a telemetry line at most this often, until it has one. */
+const SCAN_MS = 3000
 let armTimer: { cancel: () => void } | null = null
 // Spawns the cap gate admitted that agent.spawn hasn't recorded yet, by tool_use_id: they count as running.
 const inflight = new Set<string>()
@@ -209,6 +222,7 @@ async function tick($: Api): Promise<void> {
     const t = await $.clock.now()
     await update($, nowAtom, () => t)
     await reconcileList($)
+    await syncTelemetry($, t)
     await alertStuck($, t)
     if (!anyRunning(await read($, agentsAtom)) && ticker) {
       ticker.cancel()
@@ -228,6 +242,8 @@ async function syncTicker($: Api): Promise<void> {
         void tick($)
       })
     } else if (!running && ticker) {
+      // The last tick may be a second old: read the telemetry files once more, for the figures the external run closed with
+      await syncTelemetry($, await nowOf($)).catch(() => undefined)
       ticker.cancel()
       ticker = null
     }
@@ -303,6 +319,85 @@ async function peekActivity($: Api, now: number): Promise<void> {
       // A transcript this session can't read: the row shows no activity
     }
   }
+}
+
+/** The home folder, for the one folder telemetry files may live in. */
+async function homeOf($: Api): Promise<string | undefined> {
+  try {
+    return (await $.env.get('HOME')) || undefined
+  } catch {
+    return undefined
+  }
+}
+
+/**
+ * Cards of agents that handed theirs to an external runtime. Only an agent type listed in `externalAgents` (config
+ * files; none by default) can: any other agent may print the line and keeps its own figures. A running agent whose tool output carries an
+ * `agent-map:telemetry <path>` line is accepted when the path is a plain .json file directly in
+ * ~/.claude/agent-map/telemetry (no link, under the size cap); from then on that file, read when it changes,
+ * replaces the agent's own model, effort, tokens, context, tools and time on the card. Anything wrong with the
+ * file leaves the card on the agent's own figures.
+ */
+async function syncTelemetry($: Api, now: number): Promise<void> {
+  const agents = await read($, agentsAtom)
+  const home = await homeOf($)
+  if (!home) return
+  for (const a of Object.values(agents)) {
+    if (a.id === MAIN || !a.isSpawned || !externalTypes.includes(a.name)) continue
+    try {
+      if (!a.telemetryPath) {
+        if (a.status !== 'running' || now - (scannedAt.get(a.id) ?? -Infinity) < SCAN_MS) continue
+        scannedAt.set(a.id, now)
+        const path = telemetryPathOk(telemetryMarker(await $.session.messages({ agentId: a.id, last: 12 })), home)
+        if (path) await update($, agentsAtom, (m: Agents) => (m[a.id] && !m[a.id]!.telemetryPath ? { ...m, [a.id]: { ...m[a.id]!, telemetryPath: path } } : m))
+        if (!path) continue
+      }
+      // One more read after the agent ended, for the figures the file closed with
+      const fresh = (await read($, agentsAtom))[a.id]
+      if (!fresh?.telemetryPath || (fresh.status !== 'running' && fresh.externalFinal === true)) continue
+      await readTelemetry($, fresh, home, now)
+    } catch {
+      // A transcript or file this session can't read: the card keeps the agent's own figures
+    }
+  }
+}
+
+async function readTelemetry($: Api, a: AgentRecord, home: string, now: number): Promise<void> {
+  const path = a.telemetryPath!
+  const dir = home.replace(/\/+$/, '') + '/' + TELEMETRY_DIR
+  const ended = a.status !== 'running'
+  const fileStat = await $.fs.stat(path, { resolve: true })
+  const dirStat = await $.fs.stat(dir, { resolve: true })
+  const name = path.slice(path.lastIndexOf('/') + 1)
+  // A link anywhere on the path, or a file that is not directly in the folder, is not read
+  if (fileStat.kind !== 'file' || fileStat.isLink || !dirStat.realPath || fileStat.realPath !== dirStat.realPath + '/' + name) return
+  if (fileStat.size > MAX_TELEMETRY_BYTES) return
+  // Read on every tick, not on a changed mtime: the file is small, and a stat answer that did not move (seen live) hid every update
+  // The length varies per read so no answer cached for an earlier read of this path can stand in for this one
+  const x = parseTelemetry(await $.fs.read(path, { length: MAX_TELEMETRY_BYTES + 1 + (now % 16) }))
+  if (!x) return
+  const changed = JSON.stringify(x) !== JSON.stringify(a.external)
+  // After the agent ended, this read is the last one
+  if (!changed && (a.externalFinal === true) === ended) return
+  await update($, agentsAtom, (m: Agents) =>
+    m[a.id]
+      ? {
+          ...m,
+          [a.id]: {
+            ...m[a.id]!,
+            external: x,
+            externalFinal: ended,
+            // A file that changed shows the external run alive
+            lastActiveAt: changed ? now : m[a.id]!.lastActiveAt,
+          },
+        }
+      : m,
+  )
+}
+
+/** The agents as the cards show them: telemetry from an external runtime laid over the agent's own figures. */
+async function shownAgents($: Api): Promise<Agents> {
+  return withExternals(await read($, agentsAtom), await read($, pricesAtom))
 }
 
 async function changeAgent($: Api, id: string, fn: (a: AgentRecord, now: number) => AgentRecord): Promise<void> {
@@ -403,6 +498,7 @@ async function loadCaps($: Api): Promise<void> {
   }
   const userFile = home ? parseCapFile(await readText($, home.replace(/\/+$/, '') + '/' + CAP_FILE)) : undefined
   const projectFile = parseCapFile(await readText($, sessionCwd ? sessionCwd.replace(/\/+$/, '') + '/' + CAP_FILE : CAP_FILE))
+  externalTypes = externalAgentsOf(projectFile) ?? externalAgentsOf(userFile) ?? []
   for (const f of [userFile, projectFile]) {
     if (f && typeof f === 'object') prices = mergePrices(prices, (f as Record<string, unknown>).prices)
   }
@@ -680,7 +776,7 @@ async function setBand($: Api, value: boolean): Promise<void> {
 }
 
 async function mapText($: Api): Promise<string> {
-  const agents = await read($, agentsAtom)
+  const agents = await shownAgents($)
   const order = await read($, orderAtom)
   return treeText(agents, order, await nowOf($), undefined, cfg.stuckAfterMs)
 }
@@ -820,7 +916,7 @@ async function setCap($: Api, args: string[]): Promise<string> {
 }
 
 async function viewText($: Api, view: PaneView): Promise<string> {
-  const agents = await read($, agentsAtom)
+  const agents = await shownAgents($)
   const order = await read($, orderAtom)
   const now = await nowOf($)
   if (view === 'cards') return cardsText(agents, order, now, undefined, cfg.stuckAfterMs)
@@ -861,6 +957,7 @@ export const register: Register = (on, options) => {
     armTimer?.cancel()
     armTimer = null
     peekedAt.clear()
+    scannedAt.clear()
     callLoop.clear()
     for (const k of Array.from(pendingAsks.keys())) cancelAsk(k)
     inflight.clear()
@@ -1175,7 +1272,7 @@ export const register: Register = (on, options) => {
     if (props.hasSurvey) return next(e)
     if (!(await read($, everAtom)) || !(await read($, bandAtom))) return next(e)
     const counters = await read($, countersAtom)
-    const band = bandOf(await read($, agentsAtom), { caps: await read($, capsAtom), counters })
+    const band = bandOf(await shownAgents($), { caps: await read($, capsAtom), counters })
     const { Box, Text } = $.ui.resolve(e)
     const k = makeKit($.ui.resolve(e) as unknown as Elements, e.surface)
     // One kit line: `agents  ● 3/4 running  ✓ 5 done  ✗ 1  ● ok` with the tokens on the right
@@ -1197,7 +1294,7 @@ export const register: Register = (on, options) => {
     const k = makeKit(ui as unknown as Elements, e.surface)
     const props = (e.props ?? {}) as { bodyColumns?: number }
     const columns = Math.max(20, props.bodyColumns ?? 80)
-    const agents = await read($, agentsAtom)
+    const agents = await shownAgents($)
     const order = await read($, orderAtom)
     const expanded = await read($, expandedAtom)
     const now = await read($, nowAtom)

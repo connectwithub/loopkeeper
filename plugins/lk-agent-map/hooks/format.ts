@@ -137,7 +137,7 @@ export function flagOf(a: AgentRecord, now: number, stuckAfterMs: number): { tex
 export function agentLine(a: AgentRecord, now: number, columns: number, prefixLen: number, note = ''): string {
   const fields = [
     a.name || 'agent',
-    shortModel(a.model),
+    (a.external ? a.external.provider + ' ' : '') + shortModel(a.model),
     fmtElapsed(elapsedOf(a, now)),
     a.toolCalls + ' tools',
     fmtTokens(totalTokens(a.tokens)) + ' tok',
@@ -188,7 +188,7 @@ export function detailLines(agents: Agents, a: AgentRecord, now: number, columns
     ...(a.activity ? ['last: ' + a.activity] : []),
     'tokens: in ' + fmtTokens(t.input) + ' · out ' + fmtTokens(t.output) + ' · cache read ' + fmtTokens(t.cacheRead) + ' · cache write ' + fmtTokens(t.cacheCreate),
     'status: ' + a.status + ' · ' + fmtElapsed(elapsedOf(a, now)) + ' · ' + a.requests + ' requests · from ' + parent + (flags.length ? ' · ' + flags.join(', ') : ''),
-    'model: ' + (a.model || '?') + ((a.returnedTokens ?? 0) > 0 ? ' · ' + returnedNote(agents, a) : ''),
+    'model: ' + (a.external ? a.external.provider + ' ' : '') + (a.model || '?') + ((a.returnedTokens ?? 0) > 0 ? ' · ' + returnedNote(agents, a) : ''),
   ]
   return lines.flatMap(l => wrapText(l, width))
 }
@@ -416,7 +416,7 @@ export type Card = {
 export function cardOf(agents: Agents, a: AgentRecord, now: number, width: number, stuckAfterMs = DEFAULT_STUCK_MS): Card {
   const w = Math.max(8, width)
   const g = glyphOf(a.status)
-  const title = markOf(a) + cut(labelOf(a), CARD_LABEL).trimEnd() + ' · ' + (a.name || 'agent') + ' · ' + shortModel(a.model)
+  const title = markOf(a) + cut(labelOf(a), CARD_LABEL).trimEnd() + ' · ' + (a.name || 'agent') + ' · ' + (a.external ? a.external.provider + ' ' : '') + shortModel(a.model)
   const stats = [
     a.toolCalls + ' tool' + (a.toolCalls === 1 ? '' : 's'),
     a.activity ? 'last ' + a.activity : '',

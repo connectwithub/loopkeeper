@@ -75,6 +75,8 @@ export function setup(on: any) {
     asked: [] as any[],
     /** Files $.fs.read answers, by absolute path. */
     files: new Map<string, string>(),
+    /** What $.fs.stat answers, by absolute path: the file's size comes from `files`; set `link` for a symbolic link, `mtime` to change it. */
+    stats: new Map<string, { mtime?: number; link?: boolean; real?: string }>(),
     /** The /config rows $.config.list() answers; null makes the call fail, so the register options stand. */
     configRows: null as { key: string; value: unknown }[] | null,
   }
@@ -110,6 +112,21 @@ export function setup(on: any) {
     const p = String(e.path)
     for (const [k, v] of world.files) if (p === k || p.endsWith('/' + k.replace(/^\/+/, ''))) return { value: v }
     return { deny: 'ENOENT: ' + p }
+  })
+  on('fs.stat', ($: any, e: any) => {
+    const p = String(e.path)
+    const f = world.files.get(p)
+    const st = world.stats.get(p)
+    if (f === undefined && !p.endsWith('/telemetry')) return { deny: 'ENOENT: ' + p }
+    return {
+      value: {
+        kind: f === undefined ? 'dir' : 'file',
+        size: f === undefined ? 0 : f.length,
+        mtimeMs: st?.mtime ?? 1,
+        isLink: st?.link === true,
+        realPath: st?.real ?? p,
+      },
+    }
   })
   on('turn.start', ($: any, e: any) => ({ turnId: e.turnId ?? 'turn' }))
   on('classic.PermissionRequest', () => ({}))

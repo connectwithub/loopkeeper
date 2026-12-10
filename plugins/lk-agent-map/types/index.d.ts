@@ -60,6 +60,35 @@ export type AgentRecord = {
   todo: TodoProgress | null
   /** Estimated cost in USD from each request's tokens and model (hooks/prices.ts); null while no request had a known model. */
   costUsd: number | null
+  /** The telemetry file this agent handed its card to (an `agent-map:telemetry <path>` line in a tool output), once accepted. */
+  telemetryPath?: string
+  /** What that file said when last read; the card shows it in place of the agent's own figures. */
+  external?: ExternalTelemetry
+  /** The last read of the file came after the agent ended; no more reads follow. */
+  externalFinal?: boolean
+}
+
+/**
+ * The card of an agent that works on an external runtime (another provider's agent): the contract of a
+ * telemetry file, as the plugin validated it. Counts are whole numbers, 0 when the file left one out.
+ */
+export type ExternalTelemetry = {
+  /** Who runs it, shown before the model: `Example`. */
+  provider: string
+  model: string
+  effort: string
+  /** The external run's own state; the card's state stays the subagent's. */
+  status: 'running' | 'done' | 'failed' | 'cancelled'
+  /** Epoch milliseconds. */
+  startedAt: number
+  endedAt?: number
+  /** `input` is the part of the request's input that was not cached; `reasoning` is informational (already inside `output`). */
+  tokens: { input: number; output: number; cacheRead: number; cacheWrite: number; reasoning: number }
+  /** Tokens the context holds now (the latest request's whole input side). */
+  contextUsed: number
+  /** The model's context window; 0 when unknown (the session's window stands in). */
+  contextWindow: number
+  tools: number
 }
 
 /** A TodoWrite list in short: completed items, all items, and the in_progress item's activeForm or content. */
