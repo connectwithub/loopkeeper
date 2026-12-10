@@ -1,6 +1,6 @@
 // Pure data functions for agent-map. Nothing here touches `$`: register.ts
 // reads and writes $.state and hands these functions plain values.
-import type { AgentRecord, AgentStatus, CapConfig, CapCounters, CapKind, CapSource, CapSources, LogEntry, PendingCall, PriceRow, TodoProgress, TokenCounts, WaitingCall } from '../types'
+import type { AgentRecord, AgentStatus, CapConfig, ExternalTelemetry, CapCounters, CapKind, CapSource, CapSources, LogEntry, PendingCall, PriceRow, TodoProgress, TokenCounts, WaitingCall } from '../types'
 import { costUsd } from './prices'
 
 export const MAIN = 'main'
@@ -821,4 +821,108 @@ export const MAX_LOG = 200
 
 export function addLog(list: readonly LogEntry[], entry: LogEntry): LogEntry[] {
   return [...list, entry].slice(-MAX_LOG)
+}
+
+// ---- External telemetry: a subagent hands its card to another runtime ----
+
+/** The only folder, under the home folder, a telemetry file may live in. */
+export const TELEMETRY_DIR = '.claude/agent-map/telemetry'
+/** A telemetry file over this many bytes is ignored. */
+export const MAX_TELEMETRY_BYTES = 16_384
+const MARKER = /^agent-map:telemetry (\S+)[ \t]*$/gm
+
+/** The path of the last `agent-map:telemetry <path>` line in the tool outputs of a transcript; undefined when none. */
+export function telemetryMarker(messages: unknown): string | undefined {
+  if (!Array.isArray(messages)) return undefined
+  let found: string | undefined
+  for (const m of messages) {
+    const outputs: string[] = []
+    const row = (m && typeof m === 'object' ? m : {}) as { toolUses?: unknown; toolResults?: unknown }
+    for (const list of [row.toolUses, row.toolResults]) {
+      if (!Array.isArray(list)) continue
+      for (const x of list) {
+        const t = (x as { text?: unknown } | null)?.text
+        if (typeof t === 'string') outputs.push(t)
+      }
+    }
+    for (const t of outputs) for (const hit of t.matchAll(MARKER)) found = hit[1]
+  }
+  return found
+}
+
+/** The path when it is a plain `<name>.json` file directly in `<home>/.claude/agent-map/telemetry`; else undefined. */
+export function telemetryPathOk(path: unknown, home: string | undefined): string | undefined {
+  if (typeof path !== 'string' || !home || !home.startsWith('/')) return undefined
+  const dir = home.replace(/\/+$/, '') + '/' + TELEMETRY_DIR + '/'
+  if (!path.startsWith(dir)) return undefined
+  const name = path.slice(dir.length)
+  return /^[A-Za-z0-9][A-Za-z0-9._-]{0,100}\.json$/.test(name) && !name.includes('..') ? path : undefined
+}
+
+const clean = (v: unknown, max: number) => (typeof v === 'string' ? v.replace(/[\u0000-\u001f\u007f-\u009f]/g, ' ').trim().slice(0, max) : '')
+const count = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? Math.min(Math.floor(v), 1e12) : 0)
+const STATES = ['running', 'done', 'failed', 'cancelled']
+
+/** The telemetry a file's text holds, or undefined when it is too big, not JSON or lacks provider, model, status or startedAt. */
+export function parseTelemetry(text: unknown): ExternalTelemetry | undefined {
+  if (typeof text !== 'string' || text.length > MAX_TELEMETRY_BYTES) return undefined
+  let o: unknown
+  try {
+    o = JSON.parse(text)
+  } catch {
+    return undefined
+  }
+  if (!o || typeof o !== 'object' || Array.isArray(o)) return undefined
+  const r = o as Record<string, unknown>
+  const provider = clean(r.provider, 24)
+  const model = clean(r.model, 48)
+  const status = typeof r.status === 'string' && STATES.includes(r.status) ? (r.status as ExternalTelemetry['status']) : undefined
+  const startedAt = count(r.startedAt)
+  if (!provider || !model || !status || startedAt === 0) return undefined
+  const t = (r.tokens && typeof r.tokens === 'object' && !Array.isArray(r.tokens) ? r.tokens : {}) as Record<string, unknown>
+  const endedAt = count(r.endedAt)
+  return {
+    provider,
+    model,
+    effort: clean(r.effort, 16),
+    status,
+    startedAt,
+    ...(endedAt >= startedAt ? { endedAt } : {}),
+    tokens: { input: count(t.input), output: count(t.output), cacheRead: count(t.cacheRead), cacheWrite: count(t.cacheWrite), reasoning: count(t.reasoning) },
+    contextUsed: count(r.contextUsed),
+    contextWindow: count(r.contextWindow),
+    tools: count(r.tools),
+  }
+}
+
+/**
+ * The record as the card shows it: when the agent handed its card to an external runtime, that runtime's model,
+ * effort, tokens, context, tools, cost (null for a model the price table lacks) and time replace the agent's own.
+ * The agent's own state (running, done, stopped) stays.
+ */
+export function withExternal(a: AgentRecord, prices?: readonly PriceRow[]): AgentRecord {
+  const x = a.external
+  if (!x) return a
+  const tokens: TokenCounts = { input: x.tokens.input, output: x.tokens.output, cacheRead: x.tokens.cacheRead, cacheCreate: x.tokens.cacheWrite }
+  const out: AgentRecord = {
+    ...a,
+    model: x.model,
+    effort: x.effort,
+    tokens,
+    lastRequestTokens: x.contextUsed,
+    toolCalls: x.tools,
+    costUsd: costUsd(tokens, x.model, prices),
+    startedAt: x.startedAt,
+    activity: x.provider + ' ' + x.status,
+  }
+  if (a.status === 'running') return { ...out, runStartedAt: x.startedAt, durationMs: 0 }
+  const end = x.status !== 'running' && x.endedAt ? x.endedAt : a.endedAt
+  return end ? { ...out, endedAt: end, durationMs: Math.max(0, end - x.startedAt) } : out
+}
+
+/** `agents` with every record that has external telemetry shown through it. */
+export function withExternals(agents: Agents, prices?: readonly PriceRow[]): Agents {
+  let out = agents
+  for (const a of Object.values(agents)) if (a.external) out = { ...out, [a.id]: withExternal(a, prices) }
+  return out
 }

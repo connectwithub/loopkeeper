@@ -10,7 +10,7 @@ An add-on plugin of the loopkeeper set (its command stays `/lk-agents`). An agen
 
 **Install:** `/plugin install lk-agent-map@loopkeeper`, after `/plugin marketplace add connectwithub/loopkeeper` (more under [Install](#install)). Requires Claude Code 2.1.294 or later.
 
-**Data handling:** it keeps the band setting, the caps you save with `/lk-agents cap` and the chosen view in its own plugin store, and the agents' state in session state; the cap rows set in `/config` live in Claude Code's own settings. It reads `~/.claude/agent-map.json` and `<project>/.claude/agent-map.json` and writes no file. It runs no process, makes no model calls and sends nothing over the network; the only tool it calls is `TaskStop`, for one agent, after you press that agent's **Stop** twice. It collects no personal data; the saved settings stay until you delete them. Details under [Footprint](#footprint).
+**Data handling:** it keeps the band setting, the caps you save with `/lk-agents cap` and the chosen view in its own plugin store, and the agents' state in session state; the cap rows set in `/config` live in Claude Code's own settings. It reads `~/.claude/agent-map.json`, `<project>/.claude/agent-map.json` and, only when a subagent hands its card over (see [External agents](#external-agents)), one telemetry file in `~/.claude/agent-map/telemetry/`; it writes no file. It runs no process, makes no model calls and sends nothing over the network; the only tool it calls is `TaskStop`, for one agent, after you press that agent's **Stop** twice. It collects no personal data; the saved settings stay until you delete them. Details under [Footprint](#footprint).
 
 **Commands:** `/lk-agents` and its options are listed under [Commands](#commands).
 
@@ -131,6 +131,40 @@ Override or add rows with a `prices` object in `~/.claude/agent-map.json` or `<c
 { "prices": { "opus-5-5": [4, 20, 0.2, 8], "my-gateway-model": { "input": 1, "output": 5, "cacheRead": 0.1, "cacheWrite": 2 } } }
 ```
 
+## External agents
+
+A subagent can hand its card to another runtime. This is for a subagent that only forwards a job to something else (another provider's coding agent, a build farm, a script that runs for minutes): the card then shows what that runtime really does, not the forwarding subagent's own model, tokens and tools. The plugin knows no provider; it reads a small JSON file.
+
+1. The forwarding subagent writes a telemetry file, a plain `<name>.json` directly in `~/.claude/agent-map/telemetry/`, and keeps it up to date while the external job runs.
+2. One of its tool outputs holds a line of its own, `agent-map:telemetry <absolute path to that file>`. Only a tool output counts, not the agent's own words, and the last such line wins.
+3. On its one-second tick the plugin searches each running subagent's transcript (every 3 seconds, until it finds a line), checks the path, and from then on reads the file whenever it changes, and once more after the agent ended.
+
+The file:
+
+```json
+{
+  "provider": "Example",
+  "model": "example-model-1",
+  "effort": "low",
+  "status": "running",
+  "startedAt": 1700000000000,
+  "endedAt": 1700000090000,
+  "tokens": { "input": 3000, "output": 500, "cacheRead": 7000, "cacheWrite": 0, "reasoning": 200 },
+  "contextUsed": 10000,
+  "contextWindow": 200000,
+  "tools": 4
+}
+```
+
+- Required: `provider` (shown before the model, `Example · example-model-1 · low`), `model`, `status` (`running`, `done`, `failed` or `cancelled`) and `startedAt` (epoch milliseconds). Everything else is optional and counts as 0 or empty when left out.
+- `tokens.input` is the part of the input that was **not** read from a cache; `cacheRead` and `cacheWrite` are the cached parts. The card's token total is `input + output + cacheRead + cacheWrite`; `reasoning` is informational (it is normally already inside `output`).
+- `contextUsed` is what the context holds now (the latest request's whole input side); the card's `ctx` is that over `contextWindow`. With no `contextWindow` the session's window stands in.
+- `endedAt` (epoch milliseconds, not before `startedAt`) fixes the duration of a card whose agent has ended. While the agent runs the card counts up from `startedAt`.
+- The card's state (running, done, stopped) stays the subagent's own: an external job that ends is shown as done when the subagent returns. Pressing **Stop** stops the subagent; it is for the subagent to cancel the external job when it is stopped.
+- Cost comes from the [price table](#configuration) by `model`. A model the table lacks shows `—`, never a wrong figure; add a row with `prices` in `~/.claude/agent-map.json` to price it.
+- A file that is missing, not valid JSON, over 16 KB, missing a required field, a link, or outside `~/.claude/agent-map/telemetry/` is ignored, and the card keeps the subagent's own figures. Control characters are removed from the text fields and long ones are cut.
+- A change of the file counts as activity for the idle alert, so a subagent that waits long on the external job is not flagged idle while the file moves.
+
 ## Spawn caps
 
 Every `agent.spawn` passes a gate first. It counts running agents (plus spawns already admitted and not yet started), spawns in this main-loop turn and spawns in the session:
@@ -201,7 +235,7 @@ What `claude plugin validate --strict .` reports for this plugin (Claude Code 2.
 | Hooks module | One: `./register.ts`, in `hooks/hooks.json`. |
 | Hook events | `session.start`, `classic.SessionStart` (clear, resume, fork), `config.set` (this plugin's cap rows), `classic.ConfigChange`, `tool.call`, `tool.check`, `agent.spawn`, `classic.PermissionRequest`, `classic.PreToolUse`, `turn.start`, `turn.step`, `turn.complete`, `session.send`, `session.receive`, `command.run` (`lk-agents`), `ui.render` (the band; the `agent-map` pane). |
 | Refusals | `agent.spawn` refuses a spawn past a cap (or asks, with an override marker); `tool.call` refuses a muted agent's calls; `config.set` refuses an out-of-range cap setting. |
-| Calls (`$.…`) | `agent.list`; `clock` (`after`, `every`, `now`); `command.register`; `config.list`; `env.get`; `fs.read`; `session` (`messages`, `usage`); `state` (`get`, `set`); `store` (`get`, `set`); `tool` (`call`, `check`); `ui` (`ask`, `close`, `open`, `resolve`, `toast`). |
+| Calls (`$.…`) | `agent.list`; `clock` (`after`, `every`, `now`); `command.register`; `config.list`; `env.get`; `fs` (`read`, `stat`); `session` (`messages`, `usage`); `state` (`get`, `set`); `store` (`get`, `set`); `tool` (`call`, `check`); `ui` (`ask`, `close`, `open`, `resolve`, `toast`). |
 | State | 17 atoms under `lk-agent-map`. |
 | Store | `band`, `caps`, `view2`. |
 | Env | Reads `HOME`; writes nothing. |
@@ -209,7 +243,7 @@ What `claude plugin validate --strict .` reports for this plugin (Claude Code 2.
 What it runs:
 
 - **Processes**: none.
-- **Files**: reads `~/.claude/agent-map.json` and `<project>/.claude/agent-map.json`; writes nothing.
+- **Files**: reads `~/.claude/agent-map.json` and `<project>/.claude/agent-map.json`, and the telemetry files an agent named in `~/.claude/agent-map/telemetry/` (plain `.json` files, at most 16 KB, never through a link); writes nothing.
 - **Model calls**: none.
 - **Tool calls**: `TaskStop`, only when you press a row's **Stop** twice (arm, then confirm), with your press as the consent.
 - **Network**: none.
@@ -218,16 +252,16 @@ What it runs:
 
 The directory's validator listed these items for this plugin. Each bullet says what the code does and where (`hooks/register.ts` unless named).
 
-- **The one tool it calls** (warnings `MOD_CALLS_TOOLS`, `MOD_CAN_FETCH_AND_RUN`). `stopAgent()` (line 712) calls Claude Code's own `TaskStop` tool, `$.tool.call({ tool: 'TaskStop', task_id, consent })` (line 720), and no other tool. It runs only when the user presses a running agent's **Stop** in the pane twice (the first press arms it, the second confirms). `TaskStop` stops that agent by its id; it fetches nothing and runs no command. The `consent` is a sentence built in the code, `The user pressed "Stop" on the "<agent type>" agent <id> in the agent map pane`. When `TaskStop` cannot stop the agent, the plugin mutes it instead: the `tool.call` hook refuses that agent's further tool calls with a message that asks it to return its result now. The plugin starts no programs and has no network code.
-- **Local data and the conversation** (warnings `MOD_LOCAL_DATA_LEAVES`, `MOD_SESSION_DATA_LEAVES`). Nothing is sent anywhere: the `TaskStop` call above carries only the agent's id and that sentence. The files it reads are its own config, `~/.claude/agent-map.json` and `<cwd>/.claude/agent-map.json` (the caps). It reads a running subagent's transcript (`$.session.messages({ agentId })` in `peekActivity()`) only to show that agent's last activity on its card, and it estimates how many tokens an agent's result adds to the main conversation; both stay in `$.state`, for the pane and the band.
-- **The spawn caps and the permission hooks** (warnings `MOD_ANSWERS_PERMISSION`, `MOD_HOOKS_PERMISSION_CHECK`). The `agent.spawn` hook (line 981) refuses a new subagent only past a cap the user set (running at once, per turn, per session), with `{ deny: … }` and the reason. When the spawn's description or prompt carries `[cap-override: <reason>]`, it first asks the user (**Allow this one**, **Allow the rest of the turn**, **Deny**) and lets the spawn through only on an Allow; it removes that marker from the description and prompt before it passes the spawn on, and changes nothing else (never the agent's permission mode or tools). The `tool.check` hook (line 962) decides nothing: it asks Claude Code what the user's rules would answer (`$.tool.check({ tool, input })`, which runs no tool and opens no dialog), marks the agent's row "waiting" when the answer is `ask`, and returns `next(e)` unchanged. The `config.set` hook (line 879) sees only this plugin's own cap settings (`lk-agent-map.maxConcurrent` and the like) and refuses a value out of range with the reason; any other value passes on unchanged. The `tool.call` hook (line 895) refuses only a muted agent's calls; every other call passes on unchanged, after the map notes its tool, a short activity label and any TodoWrite progress.
+- **The one tool it calls** (warnings `MOD_CALLS_TOOLS`, `MOD_CAN_FETCH_AND_RUN`). `stopAgent()` (line 798) calls Claude Code's own `TaskStop` tool, `$.tool.call({ tool: 'TaskStop', task_id, consent })` (line 806), and no other tool. It runs only when the user presses a running agent's **Stop** in the pane twice (the first press arms it, the second confirms). `TaskStop` stops that agent by its id; it fetches nothing and runs no command. The `consent` is a sentence built in the code, `The user pressed "Stop" on the "<agent type>" agent <id> in the agent map pane`. When `TaskStop` cannot stop the agent, the plugin mutes it instead: the `tool.call` hook refuses that agent's further tool calls with a message that asks it to return its result now. The plugin starts no programs and has no network code.
+- **Local data and the conversation** (warnings `MOD_LOCAL_DATA_LEAVES`, `MOD_SESSION_DATA_LEAVES`). Nothing is sent anywhere: the `TaskStop` call above carries only the agent's id and that sentence. The files it reads are its own config, `~/.claude/agent-map.json` and `<cwd>/.claude/agent-map.json` (the caps), and the telemetry files of [External agents](#external-agents): `syncTelemetry()` looks in a running agent's transcript for an `agent-map:telemetry <path>` line and reads that file only when it is a plain `.json` file directly in `~/.claude/agent-map/telemetry/`, not a link, at most 16 KB and valid; it never writes it, and its fields are shown on that agent's card and kept in `$.state`. It reads a running subagent's transcript (`$.session.messages({ agentId })` in `peekActivity()`) only to show that agent's last activity on its card, and it estimates how many tokens an agent's result adds to the main conversation; both stay in `$.state`, for the pane and the band.
+- **The spawn caps and the permission hooks** (warnings `MOD_ANSWERS_PERMISSION`, `MOD_HOOKS_PERMISSION_CHECK`). The `agent.spawn` hook (line 1068) refuses a new subagent only past a cap the user set (running at once, per turn, per session), with `{ deny: … }` and the reason. When the spawn's description or prompt carries `[cap-override: <reason>]`, it first asks the user (**Allow this one**, **Allow the rest of the turn**, **Deny**) and lets the spawn through only on an Allow; it removes that marker from the description and prompt before it passes the spawn on, and changes nothing else (never the agent's permission mode or tools). The `tool.check` hook (line 1049) decides nothing: it asks Claude Code what the user's rules would answer (`$.tool.check({ tool, input })`, which runs no tool and opens no dialog), marks the agent's row "waiting" when the answer is `ask`, and returns `next(e)` unchanged. The `config.set` hook (line 966) sees only this plugin's own cap settings (`lk-agent-map.maxConcurrent` and the like) and refuses a value out of range with the reason; any other value passes on unchanged. The `tool.call` hook (line 982) refuses only a muted agent's calls; every other call passes on unchanged, after the map notes its tool, a short activity label and any TodoWrite progress.
 - **Fields in `plugin.json`** (warnings `UNKNOWN_KEY`). `documentationUrl`, `supportUrl` and `privacyPolicyUrl` are listing fields the directory reads. `types` points at `types/index.d.ts`, the `$.state` contract that `claude plugin validate` checks. Claude Code ignores all four at load time.
-- **The `caller` field** (warning `MOD_REFLECTION`, "Mod uses a form that can hide what its code does"). The flagged read is `p?.caller` in `spawnFacts()` (`hooks/model.ts`, line 164). `p` is the plugin's own `PendingCall` record (`types/index.d.ts`, line 138), and `caller` is a plain string field on it: the id of the agent that made the Agent tool call, copied from the `tool.call` event's `agentId` by `pendingOf()` (`hooks/model.ts`, line 109), or the main loop's id. It becomes the new agent's parent in the tree. It is not `Function.prototype.caller`: nothing reflective runs, and the plugin inspects no functions or call stacks.
-- **Calls named in text** (note `MOD_CALL_NAMED_IN_TEXT`). `agent.spawn` is named in the header comment of `hooks/register.ts` (line 5), which describes the hooks, and again in comments at lines 169 and 463; `tool.check` and `tool.call` are named in a comment at line 162, and `tool.call` again at line 292. They are words in comments; none is a call.
+- **The `caller` field** (warning `MOD_REFLECTION`, "Mod uses a form that can hide what its code does"). The flagged read is `p?.caller` in `spawnFacts()` (`hooks/model.ts`, line 164). `p` is the plugin's own `PendingCall` record (`types/index.d.ts`, line 167), and `caller` is a plain string field on it: the id of the agent that made the Agent tool call, copied from the `tool.call` event's `agentId` by `pendingOf()` (`hooks/model.ts`, line 109), or the main loop's id. It becomes the new agent's parent in the tree. It is not `Function.prototype.caller`: nothing reflective runs, and the plugin inspects no functions or call stacks.
+- **Calls named in text** (note `MOD_CALL_NAMED_IN_TEXT`). `agent.spawn` is named in the header comment of `hooks/register.ts` (line 5), which describes the hooks, and again in comments at lines 179 and 549; `tool.check` and `tool.call` are named in a comment at line 168, and `tool.call` again at line 303. They are words in comments; none is a call.
 - **Icon** (warning `UNREAD_ASSET_REFERENCED`, in this README; earlier `ICON_MISSING`). The icon is `.claude-plugin/icon.png` (512 × 512); its source is `docs/assets/icons/lk-agent-map.svg` in the repo. This README names the two files only to say where the icon is. They are images; no hook, script or setting loads or runs them.
-- **Its command** (note `MOD_REGISTERS_SURFACES`). It registers one slash command, `/lk-agents`, at session start (line 843). It registers no tools or agents.
-- **Classic hooks** (note `MOD_HOOKS_POLICY_EVENT`). `classic.SessionStart` with source `clear`, `resume` or `fork` (line 856) loads the band switch, the caps and the view again, because those resets clear `$.state`. `classic.ConfigChange` (line 889) loads the caps again after a settings file changed. `classic.PermissionRequest` (line 1023) marks the matching pending ask "waiting" at once. `classic.PreToolUse` (line 1042) clears a "waiting" mark, because the call is about to run. Each passes its event on and returns what `next(e)` gave back, unchanged.
-- **Other hooks on events that are also calls** (note `MOD_HOOKS_OPERATION`). `session.send` (line 1097) and `session.receive` (line 1107) record which agent messaged which and how large a background agent's result was; `turn.step` and `turn.complete` count tokens and record when a loop ends. All of them pass their events on unchanged. `command.run` (line 1133) has the matcher `{ command: 'lk-agents' }`, so it runs only for `/lk-agents`.
+- **Its command** (note `MOD_REGISTERS_SURFACES`). It registers one slash command, `/lk-agents`, at session start (line 929). It registers no tools or agents.
+- **Classic hooks** (note `MOD_HOOKS_POLICY_EVENT`). `classic.SessionStart` with source `clear`, `resume` or `fork` (line 942) loads the band switch, the caps and the view again, because those resets clear `$.state`. `classic.ConfigChange` (line 976) loads the caps again after a settings file changed. `classic.PermissionRequest` (line 1110) marks the matching pending ask "waiting" at once. `classic.PreToolUse` (line 1129) clears a "waiting" mark, because the call is about to run. Each passes its event on and returns what `next(e)` gave back, unchanged.
+- **Other hooks on events that are also calls** (note `MOD_HOOKS_OPERATION`). `session.send` (line 1184) and `session.receive` (line 1194) record which agent messaged which and how large a background agent's result was; `turn.step` and `turn.complete` count tokens and record when a loop ends. All of them pass their events on unchanged. `command.run` (line 1220) has the matcher `{ command: 'lk-agents' }`, so it runs only for `/lk-agents`.
 - **Uses hooks** (warning `USES_HOOKS`). Listed for information: this plugin is a mod, and Claude Code runs its hooks when the events they name happen. The bullets above name each hook, what it does and its line.
 
 ## Layout
@@ -236,10 +270,11 @@ The directory's validator listed these items for this plugin. Each bullet says w
 - `hooks/model.ts`: pure functions that update agent records from events (tokens, cost, effort, context size, TodoWrite progress), the cap checks and the returned-token estimate
 - `hooks/format.ts`: pure layout for the tree rows, the text cards, team lanes, the log, `/lk-agents text`, the band's chips, the effort words and the critter avatar's Svg
 - `hooks/pane.ts`: the Agents cards, the session tiles and the Caps block, built with the kit
+- `hooks/model.ts` also holds the external telemetry rules: `telemetryMarker`, `telemetryPathOk`, `parseTelemetry` and `withExternal`
 - `hooks/prices.ts`: the price table, `priceOf`, `costUsd` and the `prices` override
 - `hooks/kit.ts`: the UI kit v3, a verbatim copy of the loopkeeper core's `plugins/loopkeeper/hooks/lib/kit.ts`; adapt the callers, not this file
 - `types/index.d.ts`: the record types and the `$.state` declaration
-- `tests/`: `claude plugin test` suites and the stubs they share (`agent-map-v2.test.ts` covers Stop, mute, reconcile, waits, the idle alert and markers; `agent-map-v3.test.ts` covers caps, the override ask, returned tokens, text cards, team lanes, the log, `/lk-agents cap` and the waiting grace; `cards.test.ts` covers prices and cost, effort, TodoWrite progress, ctx %, the session tiles, the cards on both surfaces with Collapse, Planned, the view buttons and the band badge; `caps.test.ts` covers the cap settings, their order against the files and `/lk-agents cap`, `cap reset`, the `config.set` guard and the Caps block; `kit.test.ts` is the core's kit suite without its render snapshots)
+- `tests/`: `claude plugin test` suites and the stubs they share (`agent-map-v2.test.ts` covers Stop, mute, reconcile, waits, the idle alert and markers; `agent-map-v3.test.ts` covers caps, the override ask, returned tokens, text cards, team lanes, the log, `/lk-agents cap` and the waiting grace; `cards.test.ts` covers prices and cost, effort, TodoWrite progress, ctx %, the session tiles, the cards on both surfaces with Collapse, Planned, the view buttons and the band badge; `telemetry.test.ts` covers the external telemetry: marker pickup, the path rules, validation, the card's figures and the fallback; `caps.test.ts` covers the cap settings, their order against the files and `/lk-agents cap`, `cap reset`, the `config.set` guard and the Caps block; `kit.test.ts` is the core's kit suite without its render snapshots)
 
 ## Limits
 

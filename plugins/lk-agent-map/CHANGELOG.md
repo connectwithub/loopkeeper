@@ -2,6 +2,16 @@
 
 All notable changes to lk-agent-map are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased]
+
+### Added
+
+- External agents: a subagent can hand its card to another runtime. A tool output with a line
+  `agent-map:telemetry <path>` makes the plugin read that JSON file (a plain file in
+  `~/.claude/agent-map/telemetry/`, at most 16 KB, never a link) and show its provider, model, effort, tokens,
+  context fill, tool count and time on the card in place of the subagent's own; a model the price table lacks has
+  no cost. Anything wrong with the file leaves the subagent's own figures. See the README's External agents.
+
 ## [0.7.0] - 2026-11-12
 
 ### Changed

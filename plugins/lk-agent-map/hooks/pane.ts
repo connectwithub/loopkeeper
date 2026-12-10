@@ -99,7 +99,9 @@ const DOODLE_STATE: Record<CardStatus, DoodleState> = {
 
 /** The agent's context fill: its latest request's input side over the session's window. An approximation: a subagent's own window isn't exposed. */
 export function ctxRatio(a: AgentRecord, window: number): number {
-  const w = typeof window === 'number' && Number.isFinite(window) && window > 0 ? window : DEFAULT_WINDOW
+  const own = a.external?.contextWindow
+  const session = typeof window === 'number' && Number.isFinite(window) && window > 0 ? window : DEFAULT_WINDOW
+  const w = typeof own === 'number' && own > 0 ? own : session
   return Math.max(0, a.lastRequestTokens ?? 0) / w
 }
 
@@ -133,9 +135,9 @@ export function statsText(a: AgentRecord, now: number, window: number): string {
   return 'ctx ' + pct(ctxRatio(a, window)) + ' · ' + tokensShort(totalTokens(a.tokens)) + ' ' + money(agentCost(a)) + ' ' + clock(elapsedOf(a, now))
 }
 
-/** `Opus 5.5 · low`: the model, then the effort as given when one was seen. */
+/** `Opus 5.5 · low`: the model, then the effort as given when one was seen; an external runtime's provider comes first (`Example · example-model · low`). */
 export function modelLine(a: AgentRecord): string {
-  return modelLabel(a.model) + (a.effort ? ' · ' + a.effort : '')
+  return (a.external ? a.external.provider + ' · ' : '') + modelLabel(a.model) + (a.effort ? ' · ' + a.effort : '')
 }
 
 /** The card's bar: todo items done over all, else full once done, else its elapsed time over the
