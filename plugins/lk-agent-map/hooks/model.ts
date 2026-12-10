@@ -831,6 +831,13 @@ export const TELEMETRY_DIR = '.claude/agent-map/telemetry'
 export const MAX_TELEMETRY_BYTES = 16_384
 const MARKER = /^agent-map:telemetry (\S+)[ \t]*$/gm
 
+/** The `externalAgents` list of a config file: the agent types allowed to hand their card over; undefined when the file has none or it is malformed. */
+export function externalAgentsOf(file: unknown): string[] | undefined {
+  const v = file && typeof file === 'object' ? (file as Record<string, unknown>).externalAgents : undefined
+  if (!Array.isArray(v)) return undefined
+  return v.filter((x): x is string => typeof x === 'string' && x.trim().length > 0 && x.length <= 64).slice(0, 32)
+}
+
 /** The path of the last `agent-map:telemetry <path>` line in the tool outputs of a transcript; undefined when none. */
 export function telemetryMarker(messages: unknown): string | undefined {
   if (!Array.isArray(messages)) return undefined

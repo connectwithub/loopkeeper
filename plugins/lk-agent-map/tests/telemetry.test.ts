@@ -4,7 +4,7 @@ import { expect, test } from 'claude-code/testing'
 
 import { blankAgent, MAX_TELEMETRY_BYTES, parseTelemetry, telemetryMarker, telemetryPathOk, withExternal } from '../hooks/model'
 import { modelLine, statsText } from '../hooks/pane'
-import { setup, spawn, start, step, usage } from './fixtures'
+import { complete, setup, spawn, start, step, usage } from './fixtures'
 import type { World } from './fixtures'
 
 const HOME = '/home/tester'
@@ -29,7 +29,10 @@ const transcript = (text: string) => [{ role: 'assistant', text: '', toolUses: [
 const marker = (path = FILE) => 'job-1\nagent-map:telemetry ' + path + '\n'
 const cmd = async ($: any, args: string) => (await $.command.run({ command: 'lk-agents', args })).text as string
 
-async function agent($: any, world: World) {
+const ALLOW = '{"externalAgents":["delegate"]}'
+
+async function agent($: any, world: World, config: string | null = ALLOW) {
+  if (config !== null) world.files.set(HOME + '/.claude/agent-map.json', config)
   await start($)
   await spawn($, { toolUseId: 'tu-1', description: 'ask the other runtime', type: 'delegate', model: 'haiku', background: true })
   expect(world.list.length).toBe(0)
@@ -230,3 +233,44 @@ test('real epoch times (2026) are kept: the duration is the run\'s, running and 
   const noEnd = withExternal({ ...own, status: 'done', endedAt: end, external: x })
   expect(statsText(noEnd, end + 90_000, 1_000_000)).toBe('ctx 5% · 11k — 1:00')
 })
+
+test('a finished card shows the file\'s endedAt minus startedAt, read at the agent\'s end even between two ticks', async ($, on) => {
+  const world = setup(on)
+  await agent($, world)
+  world.transcripts.set('agent-tu-1', transcript(marker()))
+  world.files.set(FILE, body())
+  await world.clock.advance(4_000)
+  // The job ends 65.6 s after it began and the agent returns before the next tick can read the file
+  world.files.set(FILE, body({ status: 'done', endedAt: T0 - 20_000 + 65_600 }))
+  await complete($, 'agent-tu-1', 73_600)
+  await cmd($, 'tree')
+  const text = await cmd($, 'text')
+  expect(text).toContain('01:05')
+  expect(text).not.toContain('01:13')
+})
+
+test('only an agent type listed in externalAgents is handed over: another type that prints the marker keeps its own figures', async ($, on) => {
+  const world = setup(on)
+  world.files.set(HOME + '/.claude/agent-map.json', ALLOW)
+  await start($)
+  await spawn($, { toolUseId: 'tu-1', description: 'just a builder', type: 'general-purpose', model: 'haiku', background: true })
+  await spawn($, { toolUseId: 'tu-2', description: 'the forwarder', type: 'delegate', model: 'haiku', background: true })
+  for (const id of ['agent-tu-1', 'agent-tu-2']) world.transcripts.set(id, transcript(marker()))
+  world.files.set(FILE, body())
+  await world.clock.advance(4_000)
+  const text = await cmd($, 'text')
+  const lines = text.split('\n')
+  expect(lines.find(l => l.includes('the forwarder'))).toContain('Acme')
+  expect(lines.find(l => l.includes('just a builder'))).not.toContain('Acme')
+})
+
+for (const config of [null, '{}', '{"externalAgents":[]}', '{"externalAgents":"delegate"}', '{bad']) {
+  test('with no externalAgents list, or an empty or malformed one, the feature is off: ' + String(config), async ($, on) => {
+    const world = setup(on)
+    await agent($, world, config)
+    world.transcripts.set('agent-tu-1', transcript(marker()))
+    world.files.set(FILE, body())
+    await world.clock.advance(4_000)
+    expect(await cards($)).not.toContain('Acme')
+  })
+}

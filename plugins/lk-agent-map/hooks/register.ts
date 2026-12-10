@@ -58,6 +58,7 @@ import {
   activityOf,
   activityOfMessages,
   TELEMETRY_DIR,
+  externalAgentsOf,
   MAX_TELEMETRY_BYTES,
   parseTelemetry,
   telemetryMarker,
@@ -171,6 +172,8 @@ const callLoop = new Map<string, string>()
 const ownStops = new Set<string>()
 // When each agent's transcript was last read for its activity.
 const peekedAt = new Map<string, number>()
+// The agent types that may hand their card to an external runtime: `externalAgents` in the config files, none by default.
+let externalTypes: string[] = []
 // When each agent's transcript was last searched for an agent-map:telemetry line.
 const scannedAt = new Map<string, number>()
 /** A running agent's transcript is searched for a telemetry line at most this often, until it has one. */
@@ -239,6 +242,8 @@ async function syncTicker($: Api): Promise<void> {
         void tick($)
       })
     } else if (!running && ticker) {
+      // The last tick may be a second old: read the telemetry files once more, for the figures the external run closed with
+      await syncTelemetry($, await nowOf($)).catch(() => undefined)
       ticker.cancel()
       ticker = null
     }
@@ -326,7 +331,8 @@ async function homeOf($: Api): Promise<string | undefined> {
 }
 
 /**
- * Cards of agents that handed theirs to an external runtime. A running agent whose tool output carries an
+ * Cards of agents that handed theirs to an external runtime. Only an agent type listed in `externalAgents` (config
+ * files; none by default) can: any other agent may print the line and keeps its own figures. A running agent whose tool output carries an
  * `agent-map:telemetry <path>` line is accepted when the path is a plain .json file directly in
  * ~/.claude/agent-map/telemetry (no link, under the size cap); from then on that file, read when it changes,
  * replaces the agent's own model, effort, tokens, context, tools and time on the card. Anything wrong with the
@@ -337,7 +343,7 @@ async function syncTelemetry($: Api, now: number): Promise<void> {
   const home = await homeOf($)
   if (!home) return
   for (const a of Object.values(agents)) {
-    if (a.id === MAIN || !a.isSpawned) continue
+    if (a.id === MAIN || !a.isSpawned || !externalTypes.includes(a.name)) continue
     try {
       if (!a.telemetryPath) {
         if (a.status !== 'running' || now - (scannedAt.get(a.id) ?? -Infinity) < SCAN_MS) continue
@@ -367,7 +373,8 @@ async function readTelemetry($: Api, a: AgentRecord, home: string, now: number):
   if (fileStat.kind !== 'file' || fileStat.isLink || !dirStat.realPath || fileStat.realPath !== dirStat.realPath + '/' + name) return
   if (fileStat.size > MAX_TELEMETRY_BYTES) return
   // Read on every tick, not on a changed mtime: the file is small, and a stat answer that did not move (seen live) hid every update
-  const x = parseTelemetry(await $.fs.read(path, { length: MAX_TELEMETRY_BYTES + 1 }))
+  // The length varies per read so no answer cached for an earlier read of this path can stand in for this one
+  const x = parseTelemetry(await $.fs.read(path, { length: MAX_TELEMETRY_BYTES + 1 + (now % 16) }))
   if (!x) return
   const changed = JSON.stringify(x) !== JSON.stringify(a.external)
   // After the agent ended, this read is the last one
@@ -491,6 +498,7 @@ async function loadCaps($: Api): Promise<void> {
   }
   const userFile = home ? parseCapFile(await readText($, home.replace(/\/+$/, '') + '/' + CAP_FILE)) : undefined
   const projectFile = parseCapFile(await readText($, sessionCwd ? sessionCwd.replace(/\/+$/, '') + '/' + CAP_FILE : CAP_FILE))
+  externalTypes = externalAgentsOf(projectFile) ?? externalAgentsOf(userFile) ?? []
   for (const f of [userFile, projectFile]) {
     if (f && typeof f === 'object') prices = mergePrices(prices, (f as Record<string, unknown>).prices)
   }
