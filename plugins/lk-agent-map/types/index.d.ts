@@ -64,8 +64,8 @@ export type AgentRecord = {
   telemetryPath?: string
   /** What that file said when last read; the card shows it in place of the agent's own figures. */
   external?: ExternalTelemetry
-  /** The file's modification time at the last read, so an unchanged file is not read again. */
-  externalMtime?: number
+  /** The last read of the file came after the agent ended; no more reads follow. */
+  externalFinal?: boolean
 }
 
 /**

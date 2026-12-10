@@ -137,7 +137,7 @@ A subagent can hand its card to another runtime. This is for a subagent that onl
 
 1. The forwarding subagent writes a telemetry file, a plain `<name>.json` directly in `~/.claude/agent-map/telemetry/`, and keeps it up to date while the external job runs.
 2. One of its tool outputs holds a line of its own, `agent-map:telemetry <absolute path to that file>`. Only a tool output counts, not the agent's own words, and the last such line wins.
-3. On its one-second tick the plugin searches each running subagent's transcript (every 3 seconds, until it finds a line), checks the path, and from then on reads the file whenever it changes, and once more after the agent ended.
+3. On its one-second tick the plugin searches each running subagent's transcript (every 3 seconds, until it finds a line), checks the path, and from then on reads the file every second (it is small, and a change is only drawn when the content differs), and once more after the agent ended.
 
 The file:
 

@@ -348,7 +348,7 @@ async function syncTelemetry($: Api, now: number): Promise<void> {
       }
       // One more read after the agent ended, for the figures the file closed with
       const fresh = (await read($, agentsAtom))[a.id]
-      if (!fresh?.telemetryPath || (fresh.status !== 'running' && fresh.externalMtime === -1)) continue
+      if (!fresh?.telemetryPath || (fresh.status !== 'running' && fresh.externalFinal === true)) continue
       await readTelemetry($, fresh, home, now)
     } catch {
       // A transcript or file this session can't read: the card keeps the agent's own figures
@@ -366,9 +366,12 @@ async function readTelemetry($: Api, a: AgentRecord, home: string, now: number):
   // A link anywhere on the path, or a file that is not directly in the folder, is not read
   if (fileStat.kind !== 'file' || fileStat.isLink || !dirStat.realPath || fileStat.realPath !== dirStat.realPath + '/' + name) return
   if (fileStat.size > MAX_TELEMETRY_BYTES) return
-  if (fileStat.mtimeMs === a.externalMtime && !ended) return
+  // Read on every tick, not on a changed mtime: the file is small, and a stat answer that did not move (seen live) hid every update
   const x = parseTelemetry(await $.fs.read(path, { length: MAX_TELEMETRY_BYTES + 1 }))
   if (!x) return
+  const changed = JSON.stringify(x) !== JSON.stringify(a.external)
+  // After the agent ended, this read is the last one
+  if (!changed && (a.externalFinal === true) === ended) return
   await update($, agentsAtom, (m: Agents) =>
     m[a.id]
       ? {
@@ -376,10 +379,9 @@ async function readTelemetry($: Api, a: AgentRecord, home: string, now: number):
           [a.id]: {
             ...m[a.id]!,
             external: x,
-            // -1: read after the agent ended, no more reads
-            externalMtime: ended ? -1 : fileStat.mtimeMs,
+            externalFinal: ended,
             // A file that changed shows the external run alive
-            lastActiveAt: fileStat.mtimeMs === a.externalMtime ? m[a.id]!.lastActiveAt : now,
+            lastActiveAt: changed ? now : m[a.id]!.lastActiveAt,
           },
         }
       : m,

@@ -860,7 +860,10 @@ export function telemetryPathOk(path: unknown, home: string | undefined): string
 }
 
 const clean = (v: unknown, max: number) => (typeof v === 'string' ? v.replace(/[\u0000-\u001f\u007f-\u009f]/g, ' ').trim().slice(0, max) : '')
-const count = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? Math.min(Math.floor(v), 1e12) : 0)
+const whole = (v: unknown, max: number) => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? Math.min(Math.floor(v), max) : 0)
+const count = (v: unknown) => whole(v, 1e12)
+/** An epoch time in milliseconds: far past any real one (year 33658) is the cap. */
+const epoch = (v: unknown) => whole(v, 1e15)
 const STATES = ['running', 'done', 'failed', 'cancelled']
 
 /** The telemetry a file's text holds, or undefined when it is too big, not JSON or lacks provider, model, status or startedAt. */
@@ -877,10 +880,10 @@ export function parseTelemetry(text: unknown): ExternalTelemetry | undefined {
   const provider = clean(r.provider, 24)
   const model = clean(r.model, 48)
   const status = typeof r.status === 'string' && STATES.includes(r.status) ? (r.status as ExternalTelemetry['status']) : undefined
-  const startedAt = count(r.startedAt)
+  const startedAt = epoch(r.startedAt)
   if (!provider || !model || !status || startedAt === 0) return undefined
   const t = (r.tokens && typeof r.tokens === 'object' && !Array.isArray(r.tokens) ? r.tokens : {}) as Record<string, unknown>
-  const endedAt = count(r.endedAt)
+  const endedAt = epoch(r.endedAt)
   return {
     provider,
     model,

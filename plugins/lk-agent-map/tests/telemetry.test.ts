@@ -59,7 +59,7 @@ test('telemetryPathOk allows a plain .json file directly in the telemetry folder
     HOME + '/.claude/agent-map/telemetry/job.txt',
     HOME + '/.claude/agent-map/telemetry/.hidden.json',
     HOME + '/.claude/agent-map/telemetry-evil/job.json',
-    '/home/other/.claude/agent-map/telemetry/job.json',
+    '/home/tester2/.claude/agent-map/telemetry/job.json',
     'telemetry/job.json',
     undefined,
     42,
@@ -133,7 +133,6 @@ test('a marker in a running agent\'s tool output hands its card to the file: the
   expect(text).toContain('11k tok')
   // The file moves on: the next tick shows it
   world.files.set(FILE, body({ tools: 9, status: 'done', endedAt: T0 + 3_000 }))
-  world.stats.set(FILE, { mtime: 2 })
   await world.clock.advance(2_000)
   expect(await cmd($, 'text')).toContain('9 tools')
 })
@@ -199,4 +198,35 @@ test('the agent\'s own requests do not overwrite the telemetry on the card', asy
   expect(text).toContain('Acme acme-fast-2')
   expect(text).toContain('11k tok')
   expect(text).not.toContain('59k')
+})
+
+test('a file that changes while its stat answer stays the same is still read on the next tick', async ($, on) => {
+  const world = setup(on)
+  await agent($, world)
+  world.transcripts.set('agent-tu-1', transcript(marker()))
+  world.files.set(FILE, body({ tools: 1, tokens: {} }))
+  await world.clock.advance(4_000)
+  expect(await cards($)).toContain('1 tool ')
+  // Same mtime and size class: only the content moved
+  world.files.set(FILE, body({ tools: 2 }))
+  await world.clock.advance(2_000)
+  const text = await cmd($, 'text')
+  expect(text).toContain('2 tools')
+  expect(text).toContain('11k tok')
+})
+
+test('real epoch times (2026) are kept: the duration is the run\'s, running and ended', () => {
+  const start = 1_796_862_193_889
+  const x = parseTelemetry(body({ startedAt: start }))!
+  expect(x.startedAt).toBe(start)
+  const own = { ...blankAgent('a', start), status: 'running' as const, isSpawned: true }
+  const shown = withExternal({ ...own, external: x })
+  // 45 s into the run
+  expect(statsText(shown, start + 45_000, 1_000_000)).toBe('ctx 5% · 11k — 0:45')
+  const end = start + 60_000
+  const done = withExternal({ ...own, status: 'done', endedAt: end + 2_000, external: { ...x, status: 'done', endedAt: end } })
+  expect(statsText(done, end + 90_000, 1_000_000)).toBe('ctx 5% · 11k — 1:00')
+  // The agent's end stands in when the file never got an endedAt
+  const noEnd = withExternal({ ...own, status: 'done', endedAt: end, external: x })
+  expect(statsText(noEnd, end + 90_000, 1_000_000)).toBe('ctx 5% · 11k — 1:00')
 })
