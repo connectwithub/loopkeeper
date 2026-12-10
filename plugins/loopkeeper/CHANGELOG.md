@@ -2,6 +2,16 @@
 
 All notable changes to the loopkeeper core plugin are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased]
+
+### Added
+
+- A gate can be approved from a Claude Projects thread, where slash commands do not run. When the session owner's message in the thread is exactly `/lk approve` or `/lk gates ship ok` (or the `/loopkeeper` form), loopkeeper runs that command before the turn and tells Claude the outcome as context. Only the person's own message counts: a message that only mentions the command, another member's message, a plugin's prompt, another session's message and a tool's output approve nothing. Each message applies once, also after a resume, and it does not spend the Ship approval ([ADR 0017](../../docs/adr/0017-approval-from-a-project-thread.md)).
+
+### Changed
+
+- The README's footprint is re-synced with `claude plugin validate --strict` on Claude Code 2.1.325: the gating hook and atom counts, the `$.tool.check` call, and the reviewer notes' line numbers.
+
 ## [0.3.0] - 2026-12-08
 
 ### Added

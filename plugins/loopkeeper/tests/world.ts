@@ -123,7 +123,7 @@ export type World = {
   /** Text put in the prompt box through $.prompt.fill, in order. */
   filled: string[]
   /** Every prompt.submit that reached the bottom of the chain (a test's own and a plugin's), in order. */
-  submitted: Array<{ text: unknown; origin: unknown; asUser: unknown }>
+  submitted: Array<{ text: unknown; origin: unknown; asUser: unknown; context?: unknown }>
   // ---- added for the project root ----
   /**
    * Move $.session.cwd as a shell `cd` does (absolute, or relative to where it is now); $.session.root stays at CWD.
@@ -317,8 +317,9 @@ export function world(on: any, opts: WorldOptions = {}): World {
     (opts.locked ?? []).includes(String(e?.input?.file_path ?? '')) ? { decision: 'deny', reason: 'locked' } : { decision: opts.below ?? 'allow' },
   )
   on('prompt.submit', ($: unknown, e: any) => {
-    w.submitted.push({ text: e?.text, origin: e?.origin, asUser: e?.asUser ?? e?.origin?.asUser })
-    return { text: e?.text }
+    // `context` only when a hook attached one, so the entries other tests compare whole stay as they were
+    w.submitted.push({ text: e?.text, origin: e?.origin, asUser: e?.asUser ?? e?.origin?.asUser, ...(e?.context !== undefined ? { context: e.context } : {}) })
+    return e?.context !== undefined ? { text: e?.text, context: e.context } : { text: e?.text }
   })
   return w
 }

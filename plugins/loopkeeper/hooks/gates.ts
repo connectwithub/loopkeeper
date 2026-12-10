@@ -80,6 +80,8 @@ import { HUB_ID, HUB_ROWS, PANES } from './lib/panes'
 import { bare, cdTargets, prNumber, resolveDir } from './lib/shell'
 import { DEFAULT_STAGES, killSwitchOn, stageForRole } from './lib/stageModel'
 import type { Stage } from './lib/stageModel'
+import { rememberThread, threadAppliedText, threadCommandOf, threadFailedText, threadRefusedText, threadRepeatText } from './lib/threadApproval'
+import type { ThreadCommand } from './lib/threadApproval'
 import type { LkFilesLive, LkGateConfig, LkGateLogRow, LkGateRequest, LkNext, LkTouchEntry } from '../types/index.d.ts'
 
 const PANE_ID = 'loopkeeper-gates'
@@ -128,6 +130,9 @@ const gateMergeSession = atom({ plugin: 'loopkeeper', key: 'gateMergeSession' } 
 const gateShipOnce = atom({ plugin: 'loopkeeper', key: 'gateShipOnce' } as const, [] as string[])
 // The person's last /lk gates allow|ship ok|merge ok|plan ok|max: the stage's /lk handler submits its text (ADR 0012)
 const gateAnswered = atom({ plugin: 'loopkeeper', key: 'gateAnswered' } as const, { seq: 0, text: '' } as { seq: number; text: string })
+// ADR 0017: the ids of project-thread messages applied as /lk gates ship ok, newest last, at most 20. The store keeps
+// them too, under the session id, so a message delivered again after a resume never applies twice.
+const gateThreadApplied = atom({ plugin: 'loopkeeper', key: 'gateThreadApplied' } as const, [] as string[])
 // Declared by stage.ts too, with the same defaults: one value (ADR 0004).
 const stageCurrent = atom({ plugin: 'loopkeeper', key: 'stageCurrent' } as const, 'plan')
 const stagePlanDone = atom({ plugin: 'loopkeeper', key: 'stagePlanDone' } as const, false)
@@ -1482,6 +1487,68 @@ async function lk($: EngineInterface, e: { args?: unknown; origin?: unknown }, n
   return next(e)
 }
 
+// ---- /lk gates ship ok typed as a message in a Claude Projects thread (ADR 0017) ----------------------------------
+
+/** A line in the chat (dim; Claude does not read it), or with `debug` in the debug log alone; never throwing. */
+function logLine($: EngineInterface, text: string, debug = false): void {
+  try {
+    const r: unknown = debug ? $.ui.log(text, { to: 'debug' }) : $.ui.log(text)
+    if (r && typeof (r as Promise<unknown>).then === 'function') (r as Promise<unknown>).then(undefined, () => {})
+  } catch {
+    // display only
+  }
+}
+
+/**
+ * Claim a thread message's id before it is applied: false when it was applied before, in this run of the session (the
+ * atom) or an earlier one (the store, under the session id). The atom's update decides on its last attempt.
+ */
+async function claimThread($: EngineInterface, id: string): Promise<boolean> {
+  const key = await sessionKey($, 'threadApplied')
+  const raw: unknown = await $.store.get(key).catch(() => undefined)
+  const stored = Array.isArray(raw) ? raw.filter((x): x is string => typeof x === 'string') : []
+  if (stored.includes(id)) return false
+  let claimed = false
+  await update($, gateThreadApplied, seen => {
+    claimed = !seen.includes(id)
+    return claimed ? rememberThread(seen, id) : seen
+  })
+  if (!claimed) return false
+  await $.store.set(key, rememberThread(stored, id)).catch(() => undefined)
+  return true
+}
+
+/**
+ * The session owner's /lk gates ship ok from a project thread, where slash commands do not run: gatesCommand, as the
+ * command runs it, before the turn the message starts. Returns what the model reads beside the message; the carry-on
+ * text the stage's /lk wrapper would submit (gateAnswered) rides along instead, since the message starts the turn.
+ */
+async function threadShipOk($: EngineInterface, c: ThreadCommand): Promise<string> {
+  if (c.kind === 'refuse') {
+    logLine($, `${MOD}: thread ${c.said} not applied: ${c.why} (origin ${c.origin})`, true)
+    return threadRefusedText(c)
+  }
+  if (!(await claimThread($, c.id))) {
+    logLine($, `${MOD}: thread ${c.said} ${c.id} already applied`, true)
+    return threadRepeatText(c.said)
+  }
+  let before: number
+  let r: { text?: string } | null
+  let after: { seq: number; text: string }
+  try {
+    before = (await read($, gateAnswered)).seq
+    r = await gatesCommand($, ['ship', 'ok'], true)
+    after = await read($, gateAnswered)
+  } catch (err) {
+    logLine($, `${MOD}: thread ${c.said} ${c.id} failed: ${String((err as { message?: unknown })?.message ?? err).slice(0, 120)}`, true)
+    return threadFailedText(c.said)
+  }
+  const text = r?.text ?? ''
+  logLine($, `${MOD}: ${c.said} from the project thread: ${text}`)
+  logLine($, `${MOD}: thread ${c.said} ${c.id} applied (origin ${c.origin})`, true)
+  return threadAppliedText(c.said, { ok: true, text, ...(after.seq > before ? { carry: after.text } : {}) })
+}
+
 async function lkFailed($: EngineInterface, e: unknown, next: any): Promise<{ text?: string }> {
   const r = next.called ? ((await next(e)) as { text?: string } | undefined) : undefined
   const why = `${next.error?.kind ?? 'throw'}: ${String(next.error?.message ?? '').slice(0, 120)}`
@@ -1708,6 +1775,22 @@ export function wireGates(on: On): void {
 
   on('command.run', { command: 'lk' }, async ($, e, next) => lk($, e, next)).catch(($, e, next) => lkFailed($, e, next))
   on('command.run', { command: 'loopkeeper' }, async ($, e, next) => lk($, e, next)).catch(($, e, next) => lkFailed($, e, next))
+
+  // ADR 0017: a project thread's message that is, as a whole, the session owner's /lk gates ship ok is applied here,
+  // before the turn it starts, and the outcome rides along as context. /lk approve is the stage's (stage.ts), whose
+  // prompt.submit hook runs first (outer) and does not spend the Ship approval for either.
+  on('prompt.submit', {}, async ($, e, next) => {
+    let said = ''
+    try {
+      const thread = threadCommandOf((e as { text?: unknown }).text, (e as { origin?: unknown }).origin)
+      if (thread?.verb === 'ship-ok') said = await threadShipOk($, thread)
+    } catch {
+      // the prompt goes on either way
+    }
+    if (said === '') return next(e)
+    const had = (e as { context?: unknown }).context
+    return next({ ...e, context: [...(Array.isArray(had) ? (had as string[]) : []), said] })
+  }).catch(($, e, next) => next(e))
 
   // The band, one kit line: `gates  ● 3/10 files  ● plan ok  ● merge gate  ● ship held   budget 23`. Under it, the
   // newest request's card, drawn with the band off too; its presses are the stage's (a ui.press hook in stage.ts).

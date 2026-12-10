@@ -95,6 +95,8 @@ import {
   wantsHold,
 } from './lib/stageModel'
 import { REVIEW_KEY } from './lib/reviewModel'
+import { rememberThread, threadAppliedText, threadCommandOf, threadFailedText, threadRefusedText, threadRepeatText } from './lib/threadApproval'
+import type { ThreadCommand } from './lib/threadApproval'
 import type { Approval, By, Config, GateCard, Held, Limits, Size, Stage, Transition, Verdict } from './lib/stageModel'
 import type { LkGateConfig, LkGateLogRow, LkGateRequest, LkNext, LkSubject } from '../types/index.d.ts'
 
@@ -191,6 +193,10 @@ const gateAnswered = atom({ plugin: 'loopkeeper', key: 'gateAnswered' } as const
 
 // written by the review concern when the person grants more passes or stops an at-limit subject: the stage carries on
 const reviewAnswered = atom({ plugin: 'loopkeeper', key: 'reviewAnswered' } as const, { seq: 0, text: '' } as { seq: number; text: string })
+
+// ADR 0017: the ids of project-thread messages applied as /lk approve, newest last, at most 20. The store keeps them
+// too, under the session id, so a message delivered again after a resume never applies twice.
+const stageThreadApplied = atom({ plugin: 'loopkeeper', key: 'stageThreadApplied' } as const, [] as string[])
 
 const PANE_ID = 'loopkeeper-stage'
 const TICK_MS = 30_000
@@ -915,6 +921,61 @@ async function approveGate($: EngineInterface): Promise<MoveOutcome> {
   const asked = await approveRequest($)
   if (asked) return asked
   return approveStageGate($)
+}
+
+// ---- /lk approve typed as a message in a Claude Projects thread (ADR 0017) ----------------------------------------
+
+// A line in the debug log alone, never throwing
+function debugLog($: EngineInterface, text: string): void {
+  try {
+    const r: unknown = $.ui.log(text, { to: 'debug' })
+    if (r && typeof (r as Promise<unknown>).then === 'function') (r as Promise<unknown>).then(undefined, () => {})
+  } catch {
+    // display only
+  }
+}
+
+// Claim a thread message's id before it is applied: false when it was applied before, in this run of the session (the
+// atom) or an earlier one (the store, under the session id). The atom's update decides on its last attempt.
+async function claimThread($: EngineInterface, id: string): Promise<boolean> {
+  const sid = await $.session.id().catch(() => '')
+  const key = storeKey('stage', 'threadApplied:' + (typeof sid === 'string' && sid !== '' ? sid : 'unknown'))
+  const raw: unknown = await $.store.get(key).catch(() => undefined)
+  const stored = Array.isArray(raw) ? raw.filter((x): x is string => typeof x === 'string') : []
+  if (stored.includes(id)) return false
+  let claimed = false
+  await update($, stageThreadApplied, seen => {
+    claimed = !seen.includes(id)
+    return claimed ? rememberThread(seen, id) : seen
+  })
+  if (!claimed) return false
+  await $.store.set(key, rememberThread(stored, id)).catch(() => undefined)
+  return true
+}
+
+// The session owner's /lk approve from a project thread, where slash commands do not run: approveGate, as the
+// command runs it, before the turn the message starts. Returns what the model reads beside the message. No carry-on
+// prompt goes (the message itself starts the turn), and one an earlier approval left waiting is dropped.
+async function threadApprove($: EngineInterface, c: ThreadCommand): Promise<string> {
+  if (c.kind === 'refuse') {
+    debugLog($, PLUGIN + ': thread ' + c.said + ' not applied: ' + c.why + ' (origin ' + c.origin + ')')
+    return threadRefusedText(c)
+  }
+  if (!(await claimThread($, c.id))) {
+    debugLog($, PLUGIN + ': thread ' + c.said + ' ' + c.id + ' already applied')
+    return threadRepeatText(c.said)
+  }
+  let outcome: MoveOutcome
+  try {
+    outcome = await approveGate($)
+  } catch (err) {
+    debugLog($, PLUGIN + ': thread ' + c.said + ' ' + c.id + ' failed: ' + String((err as { message?: unknown })?.message ?? err).slice(0, 120))
+    return threadFailedText(c.said)
+  }
+  if (outcome.ok && outcome.changed === true) await update($, stageContinuePending, () => null)
+  logNotice($, PLUGIN + ': ' + c.said + ' from the project thread: ' + outcome.text)
+  debugLog($, PLUGIN + ': thread ' + c.said + ' ' + c.id + ' applied (origin ' + c.origin + ')')
+  return threadAppliedText(c.said, outcome)
 }
 
 // /lk approve's own part, after any request: the gate, budget or gate ahead described above. The gate card's Approve
@@ -1860,15 +1921,21 @@ export function wireStage(on: On): void {
   // (typed, through the bridge, or the SDK host's own) can set the hold; a plugin's, a peer's or a notification never does.
   // The person's prompt with no turnId was typed while the session was idle: a main turn still marked running (its
   // turn.complete never came) is cleared first, with the approval it held back.
+  // ADR 0017: a project thread's message that is, as a whole, the session owner's /lk approve is applied here, before
+  // the turn it starts, and the outcome rides along as context; /lk gates ship ok is the gates' (gates.ts). Either one,
+  // like a slash command, does not spend the Ship approval.
   on('prompt.submit', async ($, e, next) => {
+    let said = ''
     try {
       const origin = (e as { origin?: { kind?: unknown } }).origin
       const fromPerson = !origin || origin.kind === 'composer' || origin.kind === 'bridge' || origin.kind === 'sdk'
+      const thread = threadCommandOf((e as { text?: unknown }).text, origin)
       if (fromPerson && !(e as { turnId?: unknown }).turnId && (await read($, stageTurnRunning))) {
         await update($, stageTurnRunning, () => false)
         await update($, stageContinuePending, () => null)
       }
-      if (fromPerson && !String((e as { text?: unknown }).text ?? '').trim().startsWith('/') && (await read($, stageShipUsed))) {
+      const command = thread?.kind === 'apply' || String((e as { text?: unknown }).text ?? '').trim().startsWith('/')
+      if (fromPerson && !command && (await read($, stageShipUsed))) {
         const list = await read($, stageStages)
         const ship = list[indexOf(list, await read($, stageCurrent))]
         if (ship && roleOf(ship) === 'ship' && (await read($, stageApproved)).includes(ship.id)) {
@@ -1886,10 +1953,13 @@ export function wireStage(on: On): void {
         await update($, stageHoldRejected, () => false)
         toast($, PLUGIN + ': plan approval will wait for you (asked in the prompt)')
       }
+      if (thread?.verb === 'approve') said = await threadApprove($, thread)
     } catch {
       // the prompt goes on either way
     }
-    return next(e)
+    if (said === '') return next(e)
+    const had = (e as { context?: unknown }).context
+    return next({ ...e, context: [...(Array.isArray(had) ? (had as string[]) : []), said] })
   }).catch(($, e, next) => next(e))
 
   // ADR 0012: whether a main turn runs. A subagent's run raises no turn.start; its turn.complete carries an agentId.

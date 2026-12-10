@@ -336,6 +336,11 @@ declare module 'claude-code' {
       // Ship approval (stage: /lk approve, the Stage pane's Approve gate, the hub's a), /lk gates ship ok and /lk gates
       // merge ok; cleared by the stage on a move to a stage that is not ship, a reset and the stage-list fallback.
       gateMergeCredit: boolean
+      // stage: ids of project-thread messages applied as /lk approve (ADR 0017), newest last, at most 20; the store
+      // keeps them too, under the session id, so a message delivered again never applies twice
+      stageThreadApplied: string[]
+      // gates: the same for project-thread messages applied as /lk gates ship ok
+      gateThreadApplied: string[]
 
       // ---- files (files.ts) ------------------------------------------------------------
       // files: what Claude touched this session (oldest first, at most 200)
