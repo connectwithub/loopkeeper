@@ -14,7 +14,7 @@ import { REQUEST_KEY, answerText, carryText, liveRequests, mergeLayers, parseReq
 import type { RequestChoice } from './lib/gateRules'
 import { TONES, makeKit } from './lib/kit'
 import type { Elements, Tone } from './lib/kit'
-import { PLUGIN, TOOL, TOOL_FULL, joinText, projectConfigPath, storeKey, subOf, userConfigPath } from './lib/names'
+import { PLUGIN, TOOL, TOOL_FULL, isPersonOrigin, joinText, notPersonHint, projectConfigPath, storeKey, subOf, userConfigPath } from './lib/names'
 import { HUB_ID, HUB_ROWS, PANES } from './lib/panes'
 import {
   approvedAfterBack,
@@ -1567,7 +1567,8 @@ async function gsdPreset($: EngineInterface, active: boolean): Promise<string> {
 const OTHER_WORDS = ['gates', 'files', 'routes', 'route', 'explain', 'text', 'loop']
 
 // The words the stage owns. Undefined when the word is not the stage's, so the chain moves on.
-// `fromPerson`: the run came from the person (no origin, or composer, bridge or sdk); only they approve a gate.
+// `fromPerson`: the run came from the person (isPersonOrigin: no origin, composer or bridge; not sdk); only they approve a gate.
+// They alone loosen the pipeline too (ADR 0018): a preset switch, approval auto, waive, a raised small-max.
 async function ownCommand($: EngineInterface, args: string, fromPerson: boolean): Promise<{ text?: string } | undefined> {
   const words = args.trim().split(/\s+/).filter(Boolean)
   const verb = (words[0] ?? '').toLowerCase()
@@ -1596,9 +1597,16 @@ async function ownCommand($: EngineInterface, args: string, fromPerson: boolean)
     await continueAfter($, outcome, 'The user ran /lk reject.', true)
     return { text: outcome.text }
   }
-  if (verb === 'reset') return { text: (await resetPipeline($)).text }
-  if (verb === 'preset') return { text: (await choosePreset($, arg)).text }
-  if (verb === 'waive') return { text: (await waive($)).text }
+  if (verb === 'reset') return { text: !fromPerson && (await read($, stageHoldPlan)) ? 'Only the person can reset while plan approval waits for them.' : (await resetPipeline($)).text }
+  if (verb === 'preset') {
+    // a preset with fewer gated stages (default has none) loosens every gate it drops, and is saved for the project
+    if (arg && !fromPerson) return { text: 'Only the person can change the pipeline preset.' }
+    return { text: (await choosePreset($, arg)).text }
+  }
+  if (verb === 'waive') {
+    if (!fromPerson) return { text: 'Only the person can waive a verifier.' }
+    return { text: (await waive($)).text }
+  }
   if (verb === 'size') {
     if (arg !== 'small' && arg !== 'large') return { text: 'Usage: /lk size small|large' }
     return { text: (await sizeTask($, arg, 'command')).text }
@@ -1607,12 +1615,14 @@ async function ownCommand($: EngineInterface, args: string, fromPerson: boolean)
     if (!arg) return { text: 'A small task may touch at most ' + (await read($, stageSmallMax)) + ' files. Usage: /lk small-max <1-20>' }
     const n = smallMaxOf(arg)
     if (n === undefined) return { text: 'Usage: /lk small-max <n>, a whole number from 1 to 20.' }
+    if (!fromPerson && n > (await read($, stageSmallMax))) return { text: 'Only the person can raise the small-task limit. Lowering it works from anyone.' }
     await update($, stageSmallMax, () => n)
     return { text: 'A small task may now touch at most ' + n + ' file' + (n === 1 ? '' : 's') + ' (this session).' }
   }
   if (verb === 'approval') {
     if (!arg) return { text: approvalLine(await read($, stageApproval), await read($, stageHoldPlan), await read($, stageHoldRejected)) + '. Usage: /lk approval auto|ask' }
     if (arg !== 'auto' && arg !== 'ask') return { text: 'Usage: /lk approval auto|ask' }
+    if (arg === 'auto' && !fromPerson) return { text: 'Only the person can turn plan approval to auto. Ask works from anyone.' }
     await update($, stageApproval, () => arg)
     // ADR 0005: one approval mode for all of loopkeeper, kept per project
     await stageStoreSet($, approvalKey(await read($, stageCwd)), arg)
@@ -1646,8 +1656,13 @@ function bandWordOf(rest: string[]): string | null {
 async function lk($: EngineInterface, e: { args?: unknown; origin?: unknown }, next: LkNext): Promise<{ text?: string }> {
   const args = typeof e?.args === 'string' ? e.args : ''
   const origin = e?.origin as { kind?: unknown } | undefined
-  const fromPerson = !origin || origin.kind === 'composer' || origin.kind === 'bridge' || origin.kind === 'sdk'
+  const fromPerson = isPersonOrigin(origin)
   const { sub, rest } = subOf(args)
+  // /lk off and /lk loop off switch the GSD loop off, which loosens every gate (the gsd preset goes back to default and
+  // the gates stop requiring a plan): the person's only, refused here before any concern flips (ADR 0018)
+  if (!fromPerson && (sub === 'off' || (sub === 'loop' && (rest[0] ?? '').toLowerCase() === 'off'))) {
+    return notPersonHint({ text: 'Only the person can turn the loop off.' }, origin)
+  }
   // Words other concerns also answer: the stage adds its line to theirs. /lk text: routing owns the word and answers
   // last; the stage's part goes first. The mode is read before the chain runs, as gsd-orchestrator did: only a change
   // of the mode switches the preset, and only while the loop is on.
@@ -1704,7 +1719,7 @@ async function lk($: EngineInterface, e: { args?: unknown; origin?: unknown }, n
   }
   let own: { text?: string } | undefined
   try {
-    own = await ownCommand($, args, fromPerson)
+    own = notPersonHint(await ownCommand($, args, fromPerson), origin)
   } catch {
     return { text: 'The stage command failed. ' + USAGE }
   }
@@ -1918,7 +1933,7 @@ export function wireStage(on: On): void {
   }).catch(($, e, next) => next(e))
 
   // The user's prompt may ask to approve the plan itself: observed, never changed. Only a prompt the person sent
-  // (typed, through the bridge, or the SDK host's own) can set the hold; a plugin's, a peer's or a notification never does.
+  // (typed, through the bridge, or the SDK host's own, which counts here as these only tighten; ADR 0018) can set the hold; a plugin's, a peer's or a notification never does.
   // The person's prompt with no turnId was typed while the session was idle: a main turn still marked running (its
   // turn.complete never came) is cleared first, with the approval it held back.
   // ADR 0017: a project thread's message that is, as a whole, the session owner's /lk approve is applied here, before

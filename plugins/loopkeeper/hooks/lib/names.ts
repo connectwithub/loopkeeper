@@ -71,3 +71,27 @@ export function subOf(args: unknown): { sub: string; rest: string[]; text: strin
 export function joinText(...parts: Array<string | undefined | null>): string {
   return parts.filter((p): p is string => typeof p === 'string' && p.trim() !== '').join('\n')
 }
+
+// ---- Who a command came from (ADR 0018) --------------------------------------------------------
+
+/**
+ * Whether a command or prompt is the person's own, by its origin: the composer (Enter at the terminal, or a prompt the
+ * desktop app stamps as the person's), the Remote Control bridge, or no origin at all. Not `sdk`: that is a prompt the
+ * SDK host wrote with no person's stamp (a session another Claude session started or woke, a -p run, an Agent SDK
+ * program), which no field tells apart from the person. Only the person approves a gate or loosens one.
+ */
+export function isPersonOrigin(origin: unknown): boolean {
+  if (!origin) return true
+  const kind = (origin as { kind?: unknown }).kind
+  return kind === 'composer' || kind === 'bridge'
+}
+
+/** Why an `sdk` run was refused, added after the refusal. */
+export const SDK_NOT_PERSON = "A command the SDK host sent (another Claude session's prompt, a -p run) is not the person's own."
+
+/** A person-only refusal ("Only the person can …", "Only the user can …") for an `sdk` run, with why; any other answer as it came. */
+export function notPersonHint<T extends { text?: string } | null | undefined>(answer: T, origin: unknown): T {
+  const kind = (origin as { kind?: unknown } | null | undefined)?.kind
+  if (kind !== 'sdk' || !answer || typeof answer.text !== 'string' || !/^Only the (person|user) can /.test(answer.text)) return answer
+  return { ...answer, text: answer.text + ' ' + SDK_NOT_PERSON } as T
+}

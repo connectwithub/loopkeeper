@@ -75,7 +75,7 @@ import {
 import type { GitAction, Layer, WaitPlace } from './lib/gateRules'
 import { TONES, makeKit, shortPath } from './lib/kit'
 import type { Elements, Kit, Tone } from './lib/kit'
-import { joinText, projectConfigPath, storeKey, subOf, userConfigPath } from './lib/names'
+import { isPersonOrigin, joinText, notPersonHint, projectConfigPath, storeKey, subOf, userConfigPath } from './lib/names'
 import { HUB_ID, HUB_ROWS, PANES } from './lib/panes'
 import { bare, cdTargets, prNumber, resolveDir } from './lib/shell'
 import { DEFAULT_STAGES, killSwitchOn, stageForRole } from './lib/stageModel'
@@ -1280,7 +1280,7 @@ async function answered($: EngineInterface, text: string): Promise<void> {
 
 /**
  * /lk gates <words>: the answer, or null for a word another concern owns (`files`, the Files pane's). `fromPerson`:
- * the run came from the person (no origin, or composer, bridge or sdk); only they open shipping, allow a merge or
+ * the run came from the person (isPersonOrigin: no origin, composer or bridge; not sdk); only they open shipping, allow a merge or
  * grant a protected path.
  */
 async function gatesCommand($: EngineInterface, rest: string[], fromPerson: boolean): Promise<{ text?: string } | null> {
@@ -1462,9 +1462,9 @@ async function gatesSharedLine($: EngineInterface, sub: string, rest: string[], 
 
 async function lk($: EngineInterface, e: { args?: unknown; origin?: unknown }, next: LkNext): Promise<{ text?: string }> {
   const args = typeof e?.args === 'string' ? e.args : ''
-  // as the stage's lk() reads it: only the person opens shipping, allows a merge or grants a protected path
+  // as the stage's lk() reads it (ADR 0018): only the person opens shipping, allows a merge or grants a protected path
   const origin = e?.origin as { kind?: unknown } | undefined
-  const fromPerson = !origin || origin.kind === 'composer' || origin.kind === 'bridge' || origin.kind === 'sdk'
+  const fromPerson = isPersonOrigin(origin)
   const { sub, rest } = subOf(args)
   // Words other concerns also answer: the gates add their line to theirs. /lk text: routing owns the word and answers
   // last; the gates' one-liner and their details go after the stage's. The mode is read before the chain runs, as
@@ -1481,7 +1481,7 @@ async function lk($: EngineInterface, e: { args?: unknown; origin?: unknown }, n
     return { ...(r ?? {}), text: joinText(line, r?.text) }
   }
   if (sub === 'gates') {
-    const own = await gatesCommand($, rest, fromPerson)
+    const own = notPersonHint(await gatesCommand($, rest, fromPerson), origin)
     return own === null ? next(e) : own
   }
   return next(e)

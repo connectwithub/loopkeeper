@@ -17,3 +17,4 @@
 - [0015](0015-core-and-add-ons.md) One marketplace: the core plus add-on plugins, each in `plugins/<name>`.
 - [0016](0016-lk-command-prefix.md) Every command except `/lk` takes the `lk-` prefix.
 - [0017](0017-approval-from-a-project-thread.md) `/lk approve` and `/lk gates ship ok` typed as a whole message in a Claude Projects thread.
+- [0018](0018-only-the-person-approves.md) Only the person approves: a `/lk` command from the SDK host (origin `sdk`) does not.

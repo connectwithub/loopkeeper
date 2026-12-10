@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-12-09
+- Amended: 2026-12-10 (the slash path no longer counts `sdk` as the person, which closes the last Open item; see [ADR 0018](0018-only-the-person-approves.md))
 
 ## Context and Problem Statement
 

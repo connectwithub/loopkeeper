@@ -12,6 +12,10 @@ All notable changes to the loopkeeper core plugin are recorded here. The format 
 
 - The README's footprint is re-synced with `claude plugin validate --strict` on Claude Code 2.1.325: the gating hook and atom counts, the `$.tool.check` call, and the reviewer notes' line numbers.
 
+### Security
+
+- Only the person approves. A `/lk` command from the SDK host (origin `sdk`), such as the prompt of a session another Claude session started, no longer approves, rejects or loosens a gate. That covers `/lk approve`, `/lk reject`, the `/lk gates` words `ship ok`, `merge ok`, `plan ok`, `allow`, `max`, `off`, `plan required off` and `ship gate off`, and `/lk-reviews more` and a raised `max`. Each is refused with why. The pipeline words that loosen a gate are the person's now too, refused from every other origin, a plugin's included: `/lk preset <name>`, `approval auto`, `waive`, a raised `small-max`, `/lk off`, `/lk loop off`, and `/lk reset` while plan approval waits for the person. The person's own command still works in the terminal, in the desktop app (2.1.295 and later stamp it as the person's) and through Remote Control. A card's buttons are unchanged. On Claude Code 2.1.294 the desktop app's typed `/lk` commands carry no stamp, so they are expected to be refused; use the card's buttons there, and the terminal for the other words ([ADR 0018](../../docs/adr/0018-only-the-person-approves.md)).
+
 ## [0.3.0] - 2026-12-08
 
 ### Added

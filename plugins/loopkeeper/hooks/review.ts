@@ -15,7 +15,7 @@ import type { EngineInterface, On } from 'claude-code'
 import { mergeConfigText } from './lib/config'
 import { TONES, makeKit } from './lib/kit'
 import type { Elements, Tone } from './lib/kit'
-import { TOOL_FULL, joinText, projectConfigPath, storeKey, subOf, userConfigPath } from './lib/names'
+import { TOOL_FULL, isPersonOrigin, joinText, notPersonHint, projectConfigPath, storeKey, subOf, userConfigPath } from './lib/names'
 import { HUB_ID, HUB_ROWS, PANES } from './lib/panes'
 import {
   CONTEXT_BLOCK,
@@ -345,10 +345,10 @@ export function wireReview(on: On): void {
 
   on('command.run', { command: 'lk-reviews' }, async ($, e) => {
     try {
-      // The person's own: no origin, or the composer, the bridge or the sdk (as the stage concern's /lk tests it).
+      // The person's own: no origin, the composer or the bridge, not the sdk (isPersonOrigin, as the stage's /lk tests it).
       const origin = (e as { origin?: { kind?: unknown } } | undefined)?.origin
-      const fromPerson = !origin || origin.kind === 'composer' || origin.kind === 'bridge' || origin.kind === 'sdk'
-      return await onCommand($, e?.args, fromPerson)
+      const fromPerson = isPersonOrigin(origin)
+      return notPersonHint(await onCommand($, e?.args, fromPerson), origin)
     } catch (err) {
       return { text: 'loopkeeper: ' + messageOf(err) }
     }
